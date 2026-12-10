@@ -3,10 +3,13 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Threading;
 using GitOut.Features.Collections;
 using GitOut.Features.Git.Patch;
 
@@ -14,6 +17,8 @@ namespace GitOut.Features.Git.Diff;
 
 public partial class GitDiffControl : UserControl, INotifyPropertyChanged, IHunkLineVisitorProvider
 {
+    private static readonly TimeSpan DefaultParseTimeout = TimeSpan.FromSeconds(30);
+
     private static readonly string[] ImageFileExtensions = new[]
     {
         ".bmp",
@@ -47,7 +52,24 @@ public partial class GitDiffControl : UserControl, INotifyPropertyChanged, IHunk
         new PropertyMetadata(null)
     );
 
+    public static readonly DependencyProperty IsParsingProperty = DependencyProperty.Register(
+        nameof(IsParsing),
+        typeof(bool),
+        typeof(GitDiffControl),
+        new PropertyMetadata(false)
+    );
+
+    private CancellationTokenSource? parseCancellationTokenSource;
+
     public GitDiffControl() => InitializeComponent();
+
+    internal TimeSpan ParseTimeout { get; set; } = DefaultParseTimeout;
+
+    public bool IsParsing
+    {
+        get => (bool)GetValue(IsParsingProperty);
+        set => SetValue(IsParsingProperty, value);
+    }
 
     public object? CurrentContent
     {
@@ -111,23 +133,98 @@ public partial class GitDiffControl : UserControl, INotifyPropertyChanged, IHunk
         return null;
     }
 
-    private void ParseCurrentContent(IEnumerable<GitDiffHunk> hunks)
+    /// <summary>
+    /// Cancels an in-progress diff document parse or image load, if any.
+    /// </summary>
+    public void CancelParsing() => parseCancellationTokenSource?.Cancel();
+
+    private async Task ParseCurrentContentAsync(IEnumerable<GitDiffHunk> hunks)
     {
-        double pixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-        DiffDisplayOptions display = ShowSpacesAsDots
-            ? new DiffDisplayOptions(
-                pixelsPerDip,
-                (Brush)Application.Current.Resources["MaterialLightDividers"],
-                (Brush)Application.Current.Resources["MaterialGray400"],
-                new ShowSpacesAsDotsTransform()
+        parseCancellationTokenSource?.Cancel();
+        var cts = new CancellationTokenSource(ParseTimeout);
+        parseCancellationTokenSource = cts;
+        IsParsing = true;
+        try
+        {
+            double pixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+            DiffDisplayOptions display = ShowSpacesAsDots
+                ? new DiffDisplayOptions(
+                    pixelsPerDip,
+                    (Brush)Application.Current.Resources["MaterialLightDividers"],
+                    (Brush)Application.Current.Resources["MaterialGray400"],
+                    new ShowSpacesAsDotsTransform()
+                )
+                : new DiffDisplayOptions(
+                    pixelsPerDip,
+                    (Brush)Application.Current.Resources["MaterialLightDividers"],
+                    (Brush)Application.Current.Resources["MaterialGray400"]
+                );
+            GitDiffViewModel vm = await GitDiffViewModel.ParseDiffAsync(hunks, display, cts.Token);
+            if (!cts.IsCancellationRequested)
+            {
+                CurrentContent = vm;
+                if (SynchronizationContext.Current is DispatcherSynchronizationContext)
+                {
+                    await Dispatcher.Yield(DispatcherPriority.Loaded);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            // Parsing timed out or was cancelled
+        }
+        finally
+        {
+            if (ReferenceEquals(parseCancellationTokenSource, cts))
+            {
+                parseCancellationTokenSource = null;
+                IsParsing = false;
+            }
+            cts.Dispose();
+        }
+    }
+
+    private async Task LoadImageContentAsync(DiffContext context)
+    {
+        parseCancellationTokenSource?.Cancel();
+        var cts = new CancellationTokenSource(ParseTimeout);
+        parseCancellationTokenSource = cts;
+        IsParsing = true;
+        try
+        {
+            if (
+                context.DestinationId is not null
+                && context.SourceId is not null
+                && !context.SourceId.IsEmpty
             )
-            : new DiffDisplayOptions(
-                pixelsPerDip,
-                (Brush)Application.Current.Resources["MaterialLightDividers"],
-                (Brush)Application.Current.Resources["MaterialGray400"]
-            );
-        var vm = GitDiffViewModel.ParseDiff(hunks, display);
-        CurrentContent = vm;
+            {
+                Stream sourceImage = await context.Blob!.GetSourceStreamAsync(cts.Token);
+                if (!cts.IsCancellationRequested)
+                {
+                    CurrentContent = new ImageViewModel(
+                        context.Blob.GetBaseStream(),
+                        sourceImage
+                    );
+                }
+            }
+            else
+            {
+                CurrentContent = new ImageViewModel(context.Blob!.GetBaseStream());
+            }
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            // Image loading timed out or was cancelled
+        }
+        finally
+        {
+            if (ReferenceEquals(parseCancellationTokenSource, cts))
+            {
+                parseCancellationTokenSource = null;
+                IsParsing = false;
+            }
+            cts.Dispose();
+        }
     }
 
     private static async void OnDiffChanges(
@@ -139,6 +236,7 @@ public partial class GitDiffControl : UserControl, INotifyPropertyChanged, IHunk
         {
             if (e.NewValue is null)
             {
+                control.CancelParsing();
                 control.CurrentContent = null;
             }
             else if (e.NewValue is DiffContext context)
@@ -148,29 +246,12 @@ public partial class GitDiffControl : UserControl, INotifyPropertyChanged, IHunk
                 {
                     if (IsImageFile(extension))
                     {
-                        if (
-                            context.DestinationId is not null
-                            && context.SourceId is not null
-                            && !context.SourceId.IsEmpty
-                        )
-                        {
-                            Stream sourceImage = await context.Blob.GetSourceStreamAsync();
-                            control.CurrentContent = new ImageViewModel(
-                                context.Blob.GetBaseStream(),
-                                sourceImage
-                            );
-                        }
-                        else
-                        {
-                            control.CurrentContent = new ImageViewModel(
-                                context.Blob.GetBaseStream()
-                            );
-                        }
+                        await control.LoadImageContentAsync(context);
                     }
                 }
                 else if (context.Text is not null)
                 {
-                    control.ParseCurrentContent(context.Text.Hunks);
+                    await control.ParseCurrentContentAsync(context.Text.Hunks);
                 }
             }
         }
@@ -178,7 +259,7 @@ public partial class GitDiffControl : UserControl, INotifyPropertyChanged, IHunk
         static bool IsImageFile(string extension) => ImageFileExtensions.Contains(extension);
     }
 
-    private static void OnSpacesViewModeChanged(
+    private static async void OnSpacesViewModeChanged(
         DependencyObject d,
         DependencyPropertyChangedEventArgs e
     )
@@ -189,7 +270,7 @@ public partial class GitDiffControl : UserControl, INotifyPropertyChanged, IHunk
             && context.Text is not null
         )
         {
-            control.ParseCurrentContent(context.Text.Hunks);
+            await control.ParseCurrentContentAsync(context.Text.Hunks);
         }
     }
 }

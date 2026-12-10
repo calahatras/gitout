@@ -109,18 +109,17 @@ public class CSharpSyntaxHighlighter : ISyntaxHighlighter
             }
         );
 
-    private static IEnumerable<Run> Tokenize(string line)
+    internal static IReadOnlyList<(string Text, Brush? Foreground)> TokenizeLine(string line)
     {
         if (line.Length == 0)
         {
-            yield return new Run();
+            return [(string.Empty, null)];
         }
         IReadOnlyCollection<Match> commentMatch = CommentRegex.Matches(line);
         IReadOnlyCollection<Match> keywordMatch = KeywordRegex.Matches(line);
         IReadOnlyCollection<Match> controlKeywordMatch = ControlKeywordRegex.Matches(line);
         IReadOnlyCollection<Match> stringMatch = StringRegex.Matches(line);
 
-        // join collections and remove invalid (e.g. keywords in string)
         IEnumerable<IDecoratedMatch> matches = Join(
             line.Length,
             commentMatch.Select(match => new ColorAppliedMatch(
@@ -140,11 +139,16 @@ public class CSharpSyntaxHighlighter : ISyntaxHighlighter
                 CSharpSyntaxHighlighterOptions.StringForegroundColor
             ))
         );
-        foreach (IDecoratedMatch match in matches)
-        {
-            yield return match.Apply(line);
-        }
+        return matches.Select(match => match.GetToken(line)).ToList();
     }
+
+    private static IEnumerable<Run> Tokenize(string line) =>
+        TokenizeLine(line)
+            .Select(token =>
+                token.Foreground is null
+                    ? new Run(token.Text)
+                    : new Run(token.Text) { Foreground = token.Foreground }
+            );
 
     private static IEnumerable<IDecoratedMatch> Join(
         int length,
@@ -186,6 +190,9 @@ public class CSharpSyntaxHighlighter : ISyntaxHighlighter
         public int Offset { get; }
         public int EndIndex { get; }
 
+        public (string Text, Brush? Foreground) GetToken(string line) =>
+            (line[Offset..EndIndex], null);
+
         public Run Apply(string line) => new(line[Offset..EndIndex]);
     }
 
@@ -202,6 +209,9 @@ public class CSharpSyntaxHighlighter : ISyntaxHighlighter
 
         public int Index { get; }
         public int Length { get; }
+
+        public (string Text, Brush? Foreground) GetToken(string line) =>
+            (line[Index..(Index + Length)], color);
 
         public Run Apply(string line) => new(line[Index..(Index + Length)]) { Foreground = color };
     }
