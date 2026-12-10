@@ -1984,4 +1984,153 @@ public class GitStageViewModelTest
         Assert.That(actor.IsLoadingSlow, Is.False);
         Assert.That(actor.SelectedDiffResult, Is.Not.Null);
     }
+
+    [Test]
+    public async Task SlowDiffParsingShouldShowCancelPopupAndCancelCommandShouldClearDiff()
+    {
+        IGitRepository repository = A.Fake<IGitRepository>();
+        _ = A.CallTo(() => repository.WorkingDirectory)
+            .Returns(DirectoryPath.Create("C:/repo"));
+        _ = A.CallTo(() => repository.GetBlobStreamAsync(A<GitFileId>._, A<CancellationToken>._))
+            .Returns(
+                Task.FromResult<Stream>(new MemoryStream(Encoding.UTF8.GetBytes("line1\nline2")))
+            );
+
+        var stageOptions = new GitStagePageOptions(repository);
+        INavigationService navigation = A.Fake<INavigationService>();
+        _ = A.CallTo(() =>
+                navigation.GetOptions<GitStagePageOptions>(typeof(GitStagePage).FullName!)
+            )
+            .Returns(stageOptions);
+        ITitleService title = A.Fake<ITitleService>();
+        IGitRepositoryWatcherProvider watchProvider = A.Fake<IGitRepositoryWatcherProvider>();
+        _ = A.CallTo(() =>
+                watchProvider.PrepareWatchRepositoryChanges(
+                    repository,
+                    RepositoryWatcherOptions.All
+                )
+            )
+            .Returns(A.Fake<IRepositoryWatcher>());
+        ISnackbarService snack = A.Fake<ISnackbarService>();
+        IOptionsMonitor<GitStageOptions> options = A.Fake<IOptionsMonitor<GitStageOptions>>();
+        _ = A.CallTo(() => options.CurrentValue)
+            .Returns(new GitStageOptions { ShowSpacesAsDots = false });
+
+        using var actor = new GitStageViewModel(navigation, title, watchProvider, snack, options)
+        {
+            LoadPopupDelay = TimeSpan.FromMilliseconds(50),
+        };
+
+        var fileEntry = new GitFileEntry(
+            GitFileId.FromHash("abcb7caf7a6b8368b4ac4da17863bedbce945dab"),
+            GitFileType.Blob,
+            [],
+            RelativeDirectoryPath.Create("huge.cs")
+        );
+        GitFileViewModel fileViewModel = GitFileViewModel.Snapshot(
+            repository,
+            fileEntry,
+            RelativeDirectoryPath.Root
+        );
+
+        actor.SelectedAmendChange = fileViewModel;
+        actor.IsParsingDiff = true;
+
+        DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(2);
+        while (!actor.IsLoadingSlow && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.That(actor.IsLoadingSlow, Is.True);
+
+        actor.CancelLoadCommand.Execute(null);
+        actor.IsParsingDiff = false;
+
+        Assert.That(actor.IsLoadingSlow, Is.False);
+        Assert.That(actor.SelectedDiffResult, Is.Null);
+    }
+
+    [Test]
+    public async Task SlowFileLoadShouldShowCancelPopupAgainWhenSelectingAnotherFile()
+    {
+        IGitRepository repository = A.Fake<IGitRepository>();
+        _ = A.CallTo(() => repository.WorkingDirectory)
+            .Returns(DirectoryPath.Create("C:/repo"));
+        _ = A.CallTo(() => repository.GetBlobStreamAsync(A<GitFileId>._, A<CancellationToken>._))
+            .ReturnsLazily(async call =>
+            {
+                await Task.Delay(TimeSpan.FromSeconds(10), call.GetArgument<CancellationToken>(1));
+                return new MemoryStream();
+            });
+
+        var stageOptions = new GitStagePageOptions(repository);
+        INavigationService navigation = A.Fake<INavigationService>();
+        _ = A.CallTo(() =>
+                navigation.GetOptions<GitStagePageOptions>(typeof(GitStagePage).FullName!)
+            )
+            .Returns(stageOptions);
+        ITitleService title = A.Fake<ITitleService>();
+        IGitRepositoryWatcherProvider watchProvider = A.Fake<IGitRepositoryWatcherProvider>();
+        _ = A.CallTo(() =>
+                watchProvider.PrepareWatchRepositoryChanges(
+                    repository,
+                    RepositoryWatcherOptions.All
+                )
+            )
+            .Returns(A.Fake<IRepositoryWatcher>());
+        ISnackbarService snack = A.Fake<ISnackbarService>();
+        IOptionsMonitor<GitStageOptions> options = A.Fake<IOptionsMonitor<GitStageOptions>>();
+        _ = A.CallTo(() => options.CurrentValue)
+            .Returns(new GitStageOptions { ShowSpacesAsDots = false });
+
+        using var actor = new GitStageViewModel(navigation, title, watchProvider, snack, options)
+        {
+            LoadPopupDelay = TimeSpan.FromMilliseconds(50),
+        };
+
+        GitFileViewModel firstFile = GitFileViewModel.Snapshot(
+            repository,
+            new GitFileEntry(
+                GitFileId.FromHash("abcb7caf7a6b8368b4ac4da17863bedbce945dab"),
+                GitFileType.Blob,
+                [],
+                RelativeDirectoryPath.Create("first.bin")
+            ),
+            RelativeDirectoryPath.Root,
+            loadTimeout: TimeSpan.FromSeconds(30)
+        );
+        GitFileViewModel secondFile = GitFileViewModel.Snapshot(
+            repository,
+            new GitFileEntry(
+                GitFileId.FromHash("bbcb7caf7a6b8368b4ac4da17863bedbce945dab"),
+                GitFileType.Blob,
+                [],
+                RelativeDirectoryPath.Create("second.bin")
+            ),
+            RelativeDirectoryPath.Root,
+            loadTimeout: TimeSpan.FromSeconds(30)
+        );
+
+        actor.SelectedAmendChange = firstFile;
+        DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(2);
+        while (!actor.IsLoadingSlow && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(10);
+        }
+        Assert.That(actor.IsLoadingSlow, Is.True);
+
+        actor.CancelLoadCommand.Execute(null);
+        Assert.That(actor.IsLoadingSlow, Is.False);
+
+        actor.SelectedAmendChange = secondFile;
+        deadline = DateTime.UtcNow + TimeSpan.FromSeconds(2);
+        while (!actor.IsLoadingSlow && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(10);
+        }
+        Assert.That(actor.IsLoadingSlow, Is.True);
+
+        actor.CancelLoadCommand.Execute(null);
+    }
 }

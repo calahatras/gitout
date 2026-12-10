@@ -51,6 +51,7 @@ public class GitStageViewModel
     private CancellationTokenSource? refreshContextCancellationTokenSource;
     private CancellationTokenSource? loadDiffCancellationTokenSource;
     private CancellationTokenSource? loadingTimerCancellationTokenSource;
+    private bool isReadingFile;
 
     private string cachedCommitMessage = string.Empty;
     private GitPatch? undoPatch;
@@ -187,7 +188,7 @@ public class GitStageViewModel
         CancelLoadCommand = new CallbackCommand(CancelLoading);
     }
 
-    internal TimeSpan LoadPopupDelay { get; set; } = TimeSpan.FromSeconds(5);
+    internal TimeSpan LoadPopupDelay { get; set; } = TimeSpan.FromSeconds(1);
 
     public IGitRepository Repository { get; }
 
@@ -336,6 +337,7 @@ public class GitStageViewModel
             if (SetProperty(ref selectedChange, value))
             {
                 loadDiffCancellationTokenSource?.Cancel();
+                isReadingFile = false;
                 StopLoadingIndicator();
                 SelectedDiffResult = null;
                 cancelRefreshSnack?.Cancel();
@@ -360,6 +362,7 @@ public class GitStageViewModel
             if (field is GitFileViewModel previousFile)
             {
                 previousFile.CancelLoad();
+                isReadingFile = false;
                 StopLoadingIndicator();
             }
             if (SetProperty(ref field, value))
@@ -387,6 +390,29 @@ public class GitStageViewModel
                     SelectedDiffResult = vm.DiffResult;
                 }
                 else if (e.PropertyName == nameof(GitFileViewModel.IsLoading) && !vm.IsLoading)
+                {
+                    isReadingFile = false;
+                    if (!IsParsingDiff)
+                    {
+                        StopLoadingIndicator();
+                    }
+                }
+            }
+        }
+    }
+
+    public bool IsParsingDiff
+    {
+        get;
+        set
+        {
+            if (SetProperty(ref field, value))
+            {
+                if (value)
+                {
+                    EnsureLoadingIndicatorStarted();
+                }
+                else if (!isReadingFile)
                 {
                     StopLoadingIndicator();
                 }
@@ -665,7 +691,8 @@ public class GitStageViewModel
             SelectedDiffResult = viewmodel.DiffResult;
             if (viewmodel.IsLoading)
             {
-                BeginLoadingIndicator();
+                isReadingFile = true;
+                EnsureLoadingIndicatorStarted();
             }
         }
     }
@@ -711,9 +738,10 @@ public class GitStageViewModel
         _ = optionsBuilder.ContextLines(ShowWholeFile ? 999999 : ContextLines);
 
         loadDiffCancellationTokenSource?.Cancel();
-        var cts = new CancellationTokenSource();
+        var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         loadDiffCancellationTokenSource = cts;
-        BeginLoadingIndicator();
+        isReadingFile = true;
+        EnsureLoadingIndicatorStarted();
         try
         {
             SelectedDiffResult = await DiffContext.DiffAsync(
@@ -732,7 +760,11 @@ public class GitStageViewModel
             if (ReferenceEquals(loadDiffCancellationTokenSource, cts))
             {
                 loadDiffCancellationTokenSource = null;
-                StopLoadingIndicator();
+                isReadingFile = false;
+                if (!IsParsingDiff)
+                {
+                    StopLoadingIndicator();
+                }
             }
             cts.Dispose();
         }
@@ -740,18 +772,26 @@ public class GitStageViewModel
 
     private void CancelLoading()
     {
-        loadingTimerCancellationTokenSource?.Cancel();
         loadDiffCancellationTokenSource?.Cancel();
         if (SelectedAmendChange is GitFileViewModel fileViewModel)
         {
             fileViewModel.CancelLoad();
         }
-        IsLoadingSlow = false;
+        isReadingFile = false;
+        SelectedDiffResult = null;
+        StopLoadingIndicator();
     }
 
-    private void BeginLoadingIndicator()
+    private void EnsureLoadingIndicatorStarted()
     {
-        StopLoadingIndicator();
+        if (
+            loadingTimerCancellationTokenSource is not null
+            && !loadingTimerCancellationTokenSource.IsCancellationRequested
+        )
+        {
+            return;
+        }
+        loadingTimerCancellationTokenSource?.Dispose();
         var cts = new CancellationTokenSource();
         loadingTimerCancellationTokenSource = cts;
         _ = WaitAndShowCancelPopupAsync(cts.Token);

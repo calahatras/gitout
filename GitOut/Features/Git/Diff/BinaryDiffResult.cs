@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace GitOut.Features.Git.Diff;
@@ -31,7 +32,7 @@ public class BinaryDiffResult
         return destinationStream;
     }
 
-    public async Task<Stream> GetSourceStreamAsync()
+    public async Task<Stream> GetSourceStreamAsync(CancellationToken cancellationToken = default)
     {
         if (sourceStream is null)
         {
@@ -39,7 +40,7 @@ public class BinaryDiffResult
             {
                 throw new InvalidOperationException("Cannot get stream for empty source");
             }
-            sourceStream = await repository.GetBlobStreamAsync(sourceId);
+            sourceStream = await repository.GetBlobStreamAsync(sourceId, cancellationToken);
         }
         sourceStream.Position = 0;
         return sourceStream;

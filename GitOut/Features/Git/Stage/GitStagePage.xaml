@@ -11,6 +11,7 @@
   xmlns:wpf="clr-namespace:GitOut.Features.Wpf"
   xmlns:wpfcommands="clr-namespace:GitOut.Features.Wpf.Commands"
   xmlns:input="clr-namespace:GitOut.Features.Input"
+  xmlns:progress="clr-namespace:GitOut.Features.Material.Progress"
   Focusable="True"
   input:KeyboardShortcutsBehavior.Register="True"
   mc:Ignorable="d"
@@ -795,6 +796,7 @@
         <diff:GitDiffControl
           x:Name="DiffControl"
           Diff="{Binding SelectedDiffResult}"
+          IsParsing="{Binding IsParsingDiff, Mode=OneWayToSource}"
           ShowSpacesAsDots="{Binding ShowSpacesAsDots, Mode=OneWay}"
         >
           <diff:GitDiffControl.InputBindings>
@@ -854,12 +856,20 @@
         <Popup
           AllowsTransparency="True"
           IsOpen="{Binding IsLoadingSlow, Mode=OneWay}"
-          PopupAnimation="Fade"
+          PopupAnimation="None"
           Placement="Center"
           PlacementTarget="{Binding ElementName=DiffControl, Mode=OneWay}"
         >
           <Border Style="{StaticResource CardPanelStyle}" Margin="16" Padding="16">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <progress:CircularProgressIndicator
+                ShowProgress="{Binding IsLoadingSlow, Mode=OneWay}"
+                StrokeThickness="3"
+                Diameter="20"
+                Stroke="{DynamicResource MaterialForegroundBase}"
+                VerticalAlignment="Center"
+                Margin="0 0 12 0"
+              />
               <TextBlock
                 Style="{StaticResource NormalTextStyle}"
                 Text="Loading file..."
