@@ -1159,13 +1159,22 @@ public class GitLogViewModel
 
     private async Task RefreshWorktreesAsync()
     {
+        // Collect the whole list before sorting, git lists worktrees in its own order
+        var worktrees = new List<GitWorktree>();
+        await foreach (GitWorktree worktree in Repository.WorktreeListAsync())
+        {
+            worktrees.Add(worktree);
+        }
+
         lock (activeWorktreesLock)
         {
             activeWorktrees.Clear();
-        }
-        await foreach (GitWorktree worktree in Repository.WorktreeListAsync())
-        {
-            lock (activeWorktreesLock)
+            // Newest first, like the branch list; worktrees without a known date go last
+            foreach (
+                GitWorktree worktree in worktrees
+                    .OrderBy(w => w.Created is null)
+                    .ThenByDescending(w => w.Created)
+            )
             {
                 IGitRepository worktreeRepo = repositoryFactory.Create(worktree.Path);
                 activeWorktrees.Add(new GitWorktreeViewModel(worktree, worktreeRepo));
