@@ -34,7 +34,7 @@ public partial class GitDiffControl : UserControl, INotifyPropertyChanged, IHunk
         nameof(Diff),
         typeof(DiffContext),
         typeof(GitDiffControl),
-        new PropertyMetadata(OnDiffChanges)
+        new PropertyMetadata(OnDiffChangesAsync)
     );
 
     public static readonly DependencyProperty ShowSpacesAsDotsProperty =
@@ -42,7 +42,7 @@ public partial class GitDiffControl : UserControl, INotifyPropertyChanged, IHunk
             nameof(ShowSpacesAsDots),
             typeof(bool),
             typeof(GitDiffControl),
-            new PropertyMetadata(false, OnSpacesViewModeChanged)
+            new PropertyMetadata(false, OnSpacesViewModeChangedAsync)
         );
 
     public static readonly DependencyProperty CurrentContentProperty = DependencyProperty.Register(
@@ -227,7 +227,7 @@ public partial class GitDiffControl : UserControl, INotifyPropertyChanged, IHunk
         }
     }
 
-    private static async void OnDiffChanges(
+    private static async void OnDiffChangesAsync(
         DependencyObject d,
         DependencyPropertyChangedEventArgs e
     )
@@ -259,7 +259,7 @@ public partial class GitDiffControl : UserControl, INotifyPropertyChanged, IHunk
         static bool IsImageFile(string extension) => ImageFileExtensions.Contains(extension);
     }
 
-    private static async void OnSpacesViewModeChanged(
+    private static async void OnSpacesViewModeChangedAsync(
         DependencyObject d,
         DependencyPropertyChangedEventArgs e
     )
