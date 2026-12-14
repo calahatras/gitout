@@ -38,6 +38,10 @@ Other project folders and files:
 - GitOutTest - Unit and integration tests for the `GitOut` project. Contains test project files and test assets.
 - GitProperties - A small source generator / tool that emits the repository information (for example the current git commit hash) into generated code so the application can display version info at runtime.
 
+## Commit messages
+
+Commit messages follow the `<type>(<scope>): <summary>` format described in `CONTRIBUTING.md`.
+
 ## 3rd party dependencies
 
 `Microsoft.Extensions.Hosting` is used to set up dependency injection.
