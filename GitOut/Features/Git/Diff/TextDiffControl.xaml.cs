@@ -1,4 +1,7 @@
+using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -20,7 +23,7 @@ public partial class TextDiffControl : UserControl
         nameof(LineNumbers),
         typeof(IEnumerable<LineNumberViewModel>),
         typeof(TextDiffControl),
-        new PropertyMetadata(null)
+        new PropertyMetadata(null, OnLineNumbersUpdated)
     );
 
     public TextDiffControl() => InitializeComponent();
@@ -56,6 +59,55 @@ public partial class TextDiffControl : UserControl
             HunksViewer.Selection.Text.Replace('\u00B7', ' '),
             TextDataFormat.UnicodeText
         );
+    }
+
+    private static void OnLineNumbersUpdated(
+        DependencyObject d,
+        DependencyPropertyChangedEventArgs e
+    )
+    {
+        if (d is not TextDiffControl textControl)
+        {
+            return;
+        }
+        if (e.NewValue is not IEnumerable<LineNumberViewModel> lineNumbers)
+        {
+            textControl.WorkingTreeLinesText.Text = string.Empty;
+            textControl.IndexLinesText.Text = string.Empty;
+            textControl.IndexLinesText.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var workingTreeBuilder = new StringBuilder();
+        var indexBuilder = new StringBuilder();
+        bool hasAnyDifference = false;
+        bool isFirst = true;
+        foreach (LineNumberViewModel line in lineNumbers)
+        {
+            if (!isFirst)
+            {
+                _ = workingTreeBuilder.AppendLine();
+                _ = indexBuilder.AppendLine();
+            }
+            isFirst = false;
+
+            _ = workingTreeBuilder.Append(
+                line.WorkingTreeLineNumber?.ToString(CultureInfo.InvariantCulture) ?? " "
+            );
+            if (line.IsDifferent)
+            {
+                hasAnyDifference = true;
+                _ = indexBuilder.Append(
+                    line.IndexLineNumber?.ToString(CultureInfo.InvariantCulture) ?? string.Empty
+                );
+            }
+        }
+
+        textControl.WorkingTreeLinesText.Text = workingTreeBuilder.ToString();
+        textControl.IndexLinesText.Text = indexBuilder.ToString();
+        textControl.IndexLinesText.Visibility = hasAnyDifference
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 
     private static void OnDocumentUpdated(DependencyObject d, DependencyPropertyChangedEventArgs e)

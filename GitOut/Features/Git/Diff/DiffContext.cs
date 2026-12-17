@@ -1,4 +1,5 @@
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using GitOut.Features.IO;
 
@@ -40,12 +41,13 @@ public class DiffContext
     public static async Task<DiffContext> DiffAsync(
         IGitRepository repository,
         GitStatusChange change,
-        DiffOptions options
-    ) =>
-        CreateFromResult(
-            repository,
-            new FileInfo(change.Path.Directory),
-            change.Type == GitStatusChangeType.Untracked
+        DiffOptions options,
+        CancellationToken cancellationToken = default
+    )
+    {
+        GitDiffResult result = await Task.Run(
+            async () =>
+                change.Type == GitStatusChangeType.Untracked
                     ? GitDiffResult
                         .Builder()
                         .Feed(
@@ -55,19 +57,41 @@ public class DiffContext
                         .Build()
                 : change.Type == GitStatusChangeType.RenamedOrCopied
                 && change.SourceId! != change.DestinationId!
-                    ? await repository.DiffAsync(change.SourceId!, change.DestinationId!, options)
-                : await repository.DiffAsync(change.Path, options),
+                    ? await repository.DiffAsync(
+                        change.SourceId!,
+                        change.DestinationId!,
+                        options,
+                        cancellationToken
+                    )
+                : await repository.DiffAsync(change.Path, options, cancellationToken),
+            cancellationToken
+        );
+        return CreateFromResult(
+            repository,
+            new FileInfo(change.Path.Directory),
+            result,
             change.SourceId,
             change.DestinationId
         );
+    }
 
     public static async Task<DiffContext> SnapshotFileAsync(
         IGitRepository repository,
         RelativeDirectoryPath directory,
         FileName file,
-        GitFileId sourceId
-    ) =>
-        CreateFromResult(
+        GitFileId sourceId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        GitDiffResult result = await Task.Run(
+            async () =>
+                GitDiffResult
+                    .Builder()
+                    .Feed(await repository.GetBlobStreamAsync(sourceId, cancellationToken))
+                    .Build(),
+            cancellationToken
+        );
+        return CreateFromResult(
             repository,
             new FileInfo(
                 Path.Combine(
@@ -76,10 +100,11 @@ public class DiffContext
                     file.ToString()
                 )
             ),
-            GitDiffResult.Builder().Feed(await repository.GetBlobStreamAsync(sourceId)).Build(),
+            result,
             sourceId,
             null
         );
+    }
 
     public static async Task<DiffContext> DiffFileAsync(
         IGitRepository repository,
@@ -87,9 +112,15 @@ public class DiffContext
         FileName file,
         GitFileId sourceId,
         GitFileId destinationId,
-        DiffOptions options
-    ) =>
-        CreateFromResult(
+        DiffOptions options,
+        CancellationToken cancellationToken = default
+    )
+    {
+        GitDiffResult result = await Task.Run(
+            () => repository.DiffAsync(sourceId, destinationId, options, cancellationToken),
+            cancellationToken
+        );
+        return CreateFromResult(
             repository,
             new FileInfo(
                 Path.Combine(
@@ -98,10 +129,11 @@ public class DiffContext
                     file.ToString()
                 )
             ),
-            await repository.DiffAsync(sourceId, destinationId, options),
+            result,
             sourceId,
             destinationId
         );
+    }
 
     public static async Task<DiffContext> DiffFilesAsync(
         IGitRepository repository,
