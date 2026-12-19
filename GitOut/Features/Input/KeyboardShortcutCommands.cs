@@ -24,15 +24,16 @@ public static class KeyboardShortcutCommands
     );
 
     /// <summary>
-    /// Global shortcuts defined on <c>NavigatorShell</c> that apply to every page.
-    /// <see cref="KeyboardShortcutsAdornerController"/> appends these to each page's adorner automatically.
+    /// Zoom shortcuts on <c>NavigatorShell</c>, which apply to every page.
+    /// <see cref="KeyboardShortcutsAdornerController"/> appends these to each page's overlay.
     /// </summary>
-    public static readonly IReadOnlyList<KeyboardShortcutEntry> GlobalShortcuts =
+    /// <remarks>
+    /// Listed by hand because <c>ZoomBehavior</c> registers attached gestures, not
+    /// <see cref="KeyBinding"/>s that <see cref="KeyBindingCollector"/> could find.
+    /// </remarks>
+    public static readonly IReadOnlyList<KeyboardShortcutEntry> ZoomShortcuts =
         new KeyboardShortcutEntry[]
         {
-            new(Key.P, "Open Settings", "Global", ModifierKeys.Control),
-            new(Key.Left, "Navigate Back", "Global", ModifierKeys.Alt),
-            new(Key.F11, "Toggle Full Screen", "Global"),
             new(Key.OemPlus, "Zoom in", "Zoom", ModifierKeys.Control),
             new(Key.OemMinus, "Zoom out", "Zoom", ModifierKeys.Control),
             new(Key.D0, "Reset zoom", "Zoom", ModifierKeys.Control),

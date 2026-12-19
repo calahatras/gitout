@@ -103,7 +103,7 @@ public partial class KeyRecorderControl : System.Windows.Controls.UserControl
         )
         {
             // Update the display to show the held modifiers as a hint, e.g. "Ctrl+Shift+…"
-            string modPart = KeyboardShortcutsAdorner.ModifiersLabel(e.KeyboardDevice.Modifiers);
+            string modPart = KeyGestureLabels.Modifiers(e.KeyboardDevice.Modifiers);
             KeyDisplay.Text = modPart.Length == 0 ? "Press a key…" : $"{modPart}+…";
             return;
         }
@@ -121,7 +121,5 @@ public partial class KeyRecorderControl : System.Windows.Controls.UserControl
     }
 
     /// <summary>Updates the TextBox label from the current <see cref="HotKey"/> and <see cref="HotModifiers"/>.</summary>
-    private void UpdateDisplay() =>
-        // KeyboardShortcutsAdorner.FullLabel is internal static — same namespace, same assembly.
-        KeyDisplay.Text = KeyboardShortcutsAdorner.FullLabel(HotModifiers, HotKey);
+    private void UpdateDisplay() => KeyDisplay.Text = KeyGestureLabels.Full(HotModifiers, HotKey);
 }

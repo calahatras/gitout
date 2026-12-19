@@ -8,8 +8,10 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using GitOut.Features.Diagnostics;
+using GitOut.Features.Input;
 using GitOut.Features.Material.Snackbar;
 using GitOut.Features.Navigation;
+using GitOut.Features.Palette;
 using GitOut.Features.Settings;
 
 namespace GitOut.Features.Wpf;
@@ -26,9 +28,11 @@ public sealed class NavigatorShellViewModel : INotifyPropertyChanged, IDisposabl
         INavigationService navigation,
         ISnackbarService snack,
         IProcessTelemetryCollector processCollection,
-        ITitleService titleService
+        ITitleService titleService,
+        CommandPaletteViewModel palette
     )
     {
+        Palette = palette;
         navigation.NavigationRequested += (sender, args) => Content = args.Control;
         titleService.TitleChanged += (sender, args) =>
             Title = string.IsNullOrWhiteSpace(args.Title) ? "git out" : $"{args.Title} � git out";
@@ -64,10 +68,39 @@ public sealed class NavigatorShellViewModel : INotifyPropertyChanged, IDisposabl
                 window.WindowState = WindowState.Maximized;
             }
         });
+
+        // The shell opens the palette rather than the palette itself, because only the shell
+        // knows the current page and its name when Ctrl+K is pressed.
+        OpenPaletteCommand = new NotNullCallbackCommand<Window>(
+            window =>
+                Palette.Open(
+                    CommandPaletteViewModel.CreateContext(
+                        new CommandPaletteViewModel.OpenRequest(
+                            window,
+                            Content,
+                            navigation.CurrentPage
+                        )
+                    )
+                ),
+            _ => Palette.IsEnabled && !Palette.IsOpen
+        );
     }
 
+    public CommandPaletteViewModel Palette { get; }
+
+    public ICommand OpenPaletteCommand { get; }
+
+    [PaletteCommand("Settings", Kind = PaletteItemKind.Page, Keywords = "options preferences")]
     public ICommand OpenSettingsCommand { get; }
+
+    [PaletteCommand("Toggle full screen", Keywords = "maximize window")]
     public ICommand ToggleFullScreenCommand { get; }
+
+    [PaletteCommand("Navigate back", Keywords = "previous page")]
+    public ICommand NavigateBackCommand { get; } = Commands.Navigate.Back;
+
+    [PaletteCommand("Show keyboard shortcuts", Keywords = "help keys hotkeys")]
+    public ICommand ShowShortcutsCommand { get; } = KeyboardShortcutCommands.ShowShortcuts;
 
     public string? Title
     {

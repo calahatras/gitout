@@ -1,0 +1,509 @@
+<UserControl
+  x:Class="GitOut.Features.Palette.CommandPalette"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+  xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+  xmlns:local="clr-namespace:GitOut.Features.Palette"
+  xmlns:converters="clr-namespace:GitOut.Features.Wpf.Converters"
+  mc:Ignorable="d"
+  d:DataContext="{d:DesignInstance Type={x:Type local:CommandPaletteViewModel}}"
+  d:DesignWidth="800"
+  d:DesignHeight="450"
+  Visibility="{Binding IsOpen, Converter={StaticResource BooleanToVisibilityConverter}}"
+>
+  <UserControl.Resources>
+    <converters:NullToVisibilityConverter x:Key="NullToVisibilityConverter" />
+    <local:PaletteGroupConverter x:Key="PaletteGroupConverter" />
+
+    <Style x:Key="PaletteQueryStyle" TargetType="{x:Type TextBox}">
+      <Setter Property="OverridesDefaultStyle" Value="True" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="Foreground" Value="{DynamicResource MaterialLightPrimaryText}" />
+      <Setter Property="CaretBrush" Value="{DynamicResource MaterialLightPrimaryText}" />
+      <Setter Property="SelectionBrush" Value="{DynamicResource PrimaryHueMidBrush}" />
+      <Setter Property="FontSize" Value="16" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type TextBox}">
+            <Grid>
+              <TextBlock
+                x:Name="Placeholder"
+                Text="{TemplateBinding AutomationProperties.HelpText}"
+                Foreground="{DynamicResource MaterialLightSecondaryText}"
+                FontSize="{TemplateBinding FontSize}"
+                VerticalAlignment="Center"
+                Margin="2 0 0 0"
+                IsHitTestVisible="False"
+                Visibility="Collapsed"
+              />
+              <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" />
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="Text" Value="">
+                <Setter TargetName="Placeholder" Property="Visibility" Value="Visible" />
+              </Trigger>
+              <Trigger Property="Text" Value="{x:Null}">
+                <Setter TargetName="Placeholder" Property="Visibility" Value="Visible" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="PaletteScrollThumbStyle" TargetType="{x:Type Thumb}">
+      <Setter Property="OverridesDefaultStyle" Value="True" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type Thumb}">
+            <Border
+              x:Name="Thumb"
+              CornerRadius="3"
+              Background="{DynamicResource MaterialScrollThumb}"
+            />
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter
+                  TargetName="Thumb"
+                  Property="Background"
+                  Value="{DynamicResource MaterialScrollThumbHover}"
+                />
+              </Trigger>
+              <Trigger Property="IsDragging" Value="True">
+                <Setter
+                  TargetName="Thumb"
+                  Property="Background"
+                  Value="{DynamicResource MaterialScrollThumbHover}"
+                />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="PaletteScrollBarStyle" TargetType="{x:Type ScrollBar}">
+      <Setter Property="OverridesDefaultStyle" Value="True" />
+      <Setter Property="Width" Value="6" />
+      <Setter Property="MinWidth" Value="6" />
+      <Setter Property="Margin" Value="4 0 2 0" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type ScrollBar}">
+            <Track x:Name="PART_Track" IsDirectionReversed="True">
+              <Track.Thumb>
+                <Thumb Style="{StaticResource PaletteScrollThumbStyle}" />
+              </Track.Thumb>
+            </Track>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="PaletteScrollViewerStyle" TargetType="{x:Type ScrollViewer}">
+      <Setter Property="OverridesDefaultStyle" Value="True" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type ScrollViewer}">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <ScrollContentPresenter
+                Grid.Column="0"
+                CanContentScroll="{TemplateBinding CanContentScroll}"
+              />
+              <ScrollBar
+                x:Name="PART_VerticalScrollBar"
+                Grid.Column="1"
+                Style="{StaticResource PaletteScrollBarStyle}"
+                Orientation="Vertical"
+                Value="{TemplateBinding VerticalOffset}"
+                Maximum="{TemplateBinding ScrollableHeight}"
+                ViewportSize="{TemplateBinding ViewportHeight}"
+                Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"
+              />
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="PaletteHintKeyStyle" TargetType="{x:Type Border}">
+      <Setter Property="Background" Value="{DynamicResource MaterialBackgroundHover}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MaterialLightOutline}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Padding" Value="5 0" />
+      <Setter Property="Margin" Value="0 0 6 0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+  </UserControl.Resources>
+  <!--
+    An overlay in the shell's grid, like the snackbar, rather than a WPF Popup: a Popup is a
+    separate window, which makes focus hand-back to the page and theme resources harder.
+  -->
+  <Grid>
+    <Border Background="{DynamicResource MaterialBackgroundScrim}">
+      <Border.InputBindings>
+        <MouseBinding MouseAction="LeftClick" Command="{Binding CloseCommand}" />
+      </Border.InputBindings>
+    </Border>
+    <Border
+      x:Name="PART_Panel"
+      VerticalAlignment="Top"
+      HorizontalAlignment="Center"
+      Margin="24 56 24 24"
+      MaxWidth="640"
+      Width="640"
+      CornerRadius="8"
+      Background="{DynamicResource MaterialBackgroundElevated}"
+      BorderBrush="{DynamicResource MaterialLightOutline}"
+      BorderThickness="1"
+      TextElement.Foreground="{DynamicResource MaterialLightPrimaryText}"
+    >
+      <Border.Effect>
+        <DropShadowEffect BlurRadius="32" ShadowDepth="8" Direction="270" Opacity="0.6" />
+      </Border.Effect>
+      <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Height="56" Margin="16 0">
+          <Canvas
+            DockPanel.Dock="Left"
+            Width="24"
+            Height="24"
+            Margin="0 0 12 0"
+            VerticalAlignment="Center"
+          >
+            <Canvas.LayoutTransform>
+              <ScaleTransform ScaleX=".8" ScaleY=".8" />
+            </Canvas.LayoutTransform>
+            <Path
+              Fill="{DynamicResource MaterialLightSecondaryText}"
+              Data="{StaticResource Magnify}"
+            />
+          </Canvas>
+          <Border
+            DockPanel.Dock="Left"
+            Visibility="{Binding Breadcrumb, Converter={StaticResource NullToVisibilityConverter}}"
+            Background="{DynamicResource MaterialBackgroundHover}"
+            BorderBrush="{DynamicResource MaterialLightOutline}"
+            BorderThickness="1"
+            CornerRadius="12"
+            Padding="10 2"
+            Margin="0 0 8 0"
+            VerticalAlignment="Center"
+          >
+            <TextBlock Text="{Binding Breadcrumb}" FontSize="13" />
+          </Border>
+          <TextBox
+            x:Name="PART_Query"
+            Style="{StaticResource PaletteQueryStyle}"
+            AutomationProperties.HelpText="Search pages, repositories and commands"
+            AutomationProperties.Name="Command palette search"
+            Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}"
+          />
+        </DockPanel>
+        <Border
+          DockPanel.Dock="Top"
+          Height="1"
+          Background="{DynamicResource MaterialLightOutline}"
+        />
+
+        <Border
+          DockPanel.Dock="Bottom"
+          BorderThickness="0 1 0 0"
+          BorderBrush="{DynamicResource MaterialLightOutline}"
+        >
+          <StackPanel
+            Orientation="Horizontal"
+            Margin="16 8"
+            TextElement.Foreground="{DynamicResource MaterialLightSecondaryText}"
+            TextElement.FontSize="12"
+          >
+            <Border Style="{StaticResource PaletteHintKeyStyle}">
+              <TextBlock Text="↑↓" />
+            </Border>
+            <TextBlock Text="Move" Margin="0 0 16 0" VerticalAlignment="Center" />
+            <Border Style="{StaticResource PaletteHintKeyStyle}">
+              <TextBlock Text="PgUp PgDn" />
+            </Border>
+            <TextBlock Text="Jump 8" Margin="0 0 16 0" VerticalAlignment="Center" />
+            <Border Style="{StaticResource PaletteHintKeyStyle}">
+              <TextBlock Text="Enter" />
+            </Border>
+            <TextBlock Text="Open" Margin="0 0 16 0" VerticalAlignment="Center" />
+            <Border Style="{StaticResource PaletteHintKeyStyle}">
+              <TextBlock Text="Esc" />
+            </Border>
+            <TextBlock VerticalAlignment="Center">
+              <TextBlock.Style>
+                <Style TargetType="{x:Type TextBlock}">
+                  <Setter Property="Text" Value="Close" />
+                  <Style.Triggers>
+                    <DataTrigger
+                      Binding="{Binding Breadcrumb, Converter={StaticResource NullToVisibilityConverter}}"
+                      Value="Visible"
+                    >
+                      <Setter Property="Text" Value="Back" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+          </StackPanel>
+        </Border>
+
+        <TextBlock
+          DockPanel.Dock="Top"
+          Text="No matches"
+          Margin="16 24"
+          FontSize="14"
+          HorizontalAlignment="Center"
+          Foreground="{DynamicResource MaterialLightSecondaryText}"
+        >
+          <TextBlock.Style>
+            <Style TargetType="{x:Type TextBlock}">
+              <Setter Property="Visibility" Value="Collapsed" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding Items.Count}" Value="0">
+                  <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </TextBlock.Style>
+        </TextBlock>
+        <ListBox
+          x:Name="PART_Items"
+          ItemsSource="{Binding Items}"
+          SelectedItem="{Binding SelectedItem}"
+          MaxHeight="420"
+          Padding="8 4 4 8"
+          Background="Transparent"
+          BorderThickness="0"
+          Focusable="False"
+          HorizontalContentAlignment="Stretch"
+          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+          AutomationProperties.Name="Command palette results"
+        >
+          <ListBox.Template>
+            <ControlTemplate TargetType="{x:Type ListBox}">
+              <ScrollViewer Style="{StaticResource PaletteScrollViewerStyle}" Focusable="False">
+                <ItemsPresenter Margin="{TemplateBinding Padding}" />
+              </ScrollViewer>
+            </ControlTemplate>
+          </ListBox.Template>
+          <ListBox.ItemContainerStyle>
+            <Style TargetType="{x:Type ListBoxItem}">
+              <!-- Focus stays in the text box; the list only shows the selection. -->
+              <Setter Property="Focusable" Value="False" />
+              <Setter Property="Foreground" Value="{DynamicResource MaterialLightPrimaryText}" />
+              <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+              <Setter Property="Template">
+                <Setter.Value>
+                  <ControlTemplate TargetType="{x:Type ListBoxItem}">
+                    <StackPanel>
+                      <!--
+                        The group header belongs to the first row of each kind, so the list's
+                        rows and selection stay one per item. It is not hit-testable, so a
+                        click on it does not run the row below.
+                      -->
+                      <StackPanel IsHitTestVisible="False">
+                        <StackPanel.Visibility>
+                          <MultiBinding
+                            Converter="{StaticResource PaletteGroupConverter}"
+                            ConverterParameter="Header"
+                          >
+                            <Binding />
+                            <Binding
+                              Path="ItemsSource"
+                              RelativeSource="{RelativeSource AncestorType={x:Type ListBox}}"
+                            />
+                          </MultiBinding>
+                        </StackPanel.Visibility>
+                        <Border
+                          Height="1"
+                          Margin="-8 8 -4 0"
+                          Background="{DynamicResource MaterialLightOutline}"
+                        >
+                          <Border.Visibility>
+                            <MultiBinding
+                              Converter="{StaticResource PaletteGroupConverter}"
+                              ConverterParameter="Divider"
+                            >
+                              <Binding />
+                              <Binding
+                                Path="ItemsSource"
+                                RelativeSource="{RelativeSource AncestorType={x:Type ListBox}}"
+                              />
+                            </MultiBinding>
+                          </Border.Visibility>
+                        </Border>
+                        <TextBlock
+                          Margin="12 12 12 6"
+                          FontSize="11"
+                          FontWeight="SemiBold"
+                          Foreground="{DynamicResource MaterialLightSecondaryText}"
+                        >
+                          <TextBlock.Text>
+                            <MultiBinding
+                              Converter="{StaticResource PaletteGroupConverter}"
+                              ConverterParameter="Text"
+                            >
+                              <Binding />
+                              <Binding
+                                Path="ItemsSource"
+                                RelativeSource="{RelativeSource AncestorType={x:Type ListBox}}"
+                              />
+                            </MultiBinding>
+                          </TextBlock.Text>
+                        </TextBlock>
+                      </StackPanel>
+                      <Grid MinHeight="40">
+                        <Border
+                          x:Name="Hover"
+                          CornerRadius="6"
+                          Background="{DynamicResource MaterialBackgroundHover}"
+                          Opacity="0"
+                        />
+                        <Border
+                          x:Name="Selection"
+                          CornerRadius="6"
+                          Background="{DynamicResource PrimaryHueMidBrush}"
+                          Opacity="0"
+                        />
+                        <Border
+                          x:Name="SelectionBar"
+                          Width="3"
+                          Margin="0 8"
+                          HorizontalAlignment="Left"
+                          CornerRadius="2"
+                          Background="{DynamicResource PrimaryHueLightBrush}"
+                          Visibility="Collapsed"
+                        />
+                        <ContentPresenter Margin="12 8" VerticalAlignment="Center" />
+                      </Grid>
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="Hover" Property="Opacity" Value="1" />
+                      </Trigger>
+                      <Trigger Property="IsSelected" Value="True">
+                        <Setter TargetName="Hover" Property="Opacity" Value="0" />
+                        <Setter TargetName="Selection" Property="Opacity" Value="0.24" />
+                        <Setter TargetName="SelectionBar" Property="Visibility" Value="Visible" />
+                      </Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </Setter.Value>
+              </Setter>
+            </Style>
+          </ListBox.ItemContainerStyle>
+          <ListBox.ItemTemplate>
+            <DataTemplate DataType="{x:Type local:PaletteItem}">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Canvas
+                  Grid.Column="0"
+                  Width="24"
+                  Height="24"
+                  Margin="0 0 16 0"
+                  VerticalAlignment="Center"
+                >
+                  <Canvas.LayoutTransform>
+                    <ScaleTransform ScaleX=".8" ScaleY=".8" />
+                  </Canvas.LayoutTransform>
+                  <Path x:Name="Icon" Fill="{DynamicResource MaterialLightSecondaryText}" />
+                </Canvas>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                  <TextBlock
+                    Text="{Binding Title}"
+                    FontSize="14"
+                    TextTrimming="CharacterEllipsis"
+                    Foreground="{DynamicResource MaterialLightPrimaryText}"
+                  />
+                  <TextBlock
+                    Text="{Binding Detail}"
+                    Visibility="{Binding Detail, Converter={StaticResource NullToVisibilityConverter}}"
+                    Margin="0 2 0 0"
+                    FontSize="11"
+                    TextTrimming="CharacterEllipsis"
+                    ToolTip="{Binding Detail}"
+                    Foreground="{DynamicResource MaterialLightSecondaryText}"
+                  />
+                </StackPanel>
+                <ItemsControl
+                  Grid.Column="2"
+                  Margin="12 0 0 0"
+                  VerticalAlignment="Center"
+                  Style="{StaticResource KeyGestureBadgesStyle}"
+                  ItemsSource="{Binding ShortcutBadges}"
+                />
+                <Canvas
+                  x:Name="Chevron"
+                  Grid.Column="3"
+                  Width="24"
+                  Height="24"
+                  Margin="8 0 0 0"
+                  VerticalAlignment="Center"
+                  Visibility="Collapsed"
+                >
+                  <Canvas.LayoutTransform>
+                    <ScaleTransform ScaleX=".75" ScaleY=".75" />
+                  </Canvas.LayoutTransform>
+                  <Path
+                    Fill="{DynamicResource MaterialLightSecondaryText}"
+                    Data="{StaticResource ChevronRight}"
+                  />
+                </Canvas>
+              </Grid>
+              <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:PaletteItemKind.Page}">
+                  <Setter
+                    TargetName="Icon"
+                    Property="Data"
+                    Value="{StaticResource FileDocumentOutline}"
+                  />
+                </DataTrigger>
+                <DataTrigger
+                  Binding="{Binding Kind}"
+                  Value="{x:Static local:PaletteItemKind.Repository}"
+                >
+                  <Setter TargetName="Icon" Property="Data" Value="{StaticResource Git}" />
+                </DataTrigger>
+                <DataTrigger
+                  Binding="{Binding Kind}"
+                  Value="{x:Static local:PaletteItemKind.Command}"
+                >
+                  <Setter
+                    TargetName="Icon"
+                    Property="Data"
+                    Value="{StaticResource LightningBolt}"
+                  />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding HasChildren}" Value="True">
+                  <Setter TargetName="Chevron" Property="Visibility" Value="Visible" />
+                </DataTrigger>
+                <DataTrigger
+                  Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType={x:Type ListBoxItem}}}"
+                  Value="True"
+                >
+                  <Setter
+                    TargetName="Icon"
+                    Property="Fill"
+                    Value="{DynamicResource MaterialLightPrimaryText}"
+                  />
+                </DataTrigger>
+              </DataTemplate.Triggers>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+  </Grid>
+</UserControl>

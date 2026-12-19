@@ -35,16 +35,17 @@ public sealed class KeyboardShortcutsAdorner : Adorner
     private const double RowHeight = 28;
     private const double CategorySpacing = 14;
     private const double CategoryTitleGap = 6;
-    private const double BadgePaddingH = 8;
-    private const double BadgePaddingV = 3;
-    private const double BadgeCornerRadius = 4;
+
+    private const double BadgePaddingH = KeyGestureBadgeMetrics.PaddingHorizontal;
+    private const double BadgePaddingV = KeyGestureBadgeMetrics.PaddingVertical;
+    private const double BadgeCornerRadius = KeyGestureBadgeMetrics.CornerRadius;
     private const double BadgeDescriptionGap = 10;
     private const double TitleBottomGap = 16;
 
     // ── Font sizes ────────────────────────────────────────────────────────
     private const double TitleFontSize = 15;
     private const double CategoryFontSize = 11;
-    private const double KeyFontSize = 11;
+    private const double KeyFontSize = KeyGestureBadgeMetrics.FontSize;
     private const double DescriptionFontSize = 12;
 
     // Matches the font family used by NormalTextStyle throughout the application.
@@ -175,17 +176,23 @@ public sealed class KeyboardShortcutsAdorner : Adorner
         Brush panel = ResolveBrush("MaterialGray800", Color.FromRgb(66, 66, 66));
 
         // MaterialGray700 (#616161) — slightly lighter, makes badges pop against the panel
-        Brush badgeFill = ResolveBrush("MaterialGray700", Color.FromRgb(97, 97, 97));
+        Brush badgeFill = ResolveBrush(
+            KeyGestureBadgeMetrics.FillBrushKey,
+            Color.FromRgb(97, 97, 97)
+        );
 
         // MaterialGray500 (#9e9e9e) — subtle visible border on the badge
-        Brush badgeBorderBrush = ResolveBrush("MaterialGray500", Color.FromRgb(158, 158, 158));
+        Brush badgeBorderBrush = ResolveBrush(
+            KeyGestureBadgeMetrics.BorderBrushKey,
+            Color.FromRgb(158, 158, 158)
+        );
         var badgeBorder = new Pen(badgeBorderBrush, 1);
 
         // PrimaryHueLightBrush — accent colour from AppTheme.xaml, used for headings
         Brush accent = ResolveBrush("PrimaryHueLightBrush", Color.FromRgb(195, 94, 255));
 
         // MaterialForegroundBase (#ffffff) — primary text colour
-        Brush text = ResolveBrush("MaterialForegroundBase", Colors.White);
+        Brush text = ResolveBrush(KeyGestureBadgeMetrics.TextBrushKey, Colors.White);
 
         return new ThemeColors(scrim, panel, badgeFill, badgeBorder, accent, text);
     }
@@ -278,7 +285,7 @@ public sealed class KeyboardShortcutsAdorner : Adorner
     )
     {
         double offsetX = x;
-        foreach (string label in BadgeLabels(entry))
+        foreach (string label in KeyGestureLabels.Badges(entry.Modifiers, entry.Key))
         {
             // "+" separator drawn between consecutive badges
             if (offsetX > x)
@@ -292,9 +299,18 @@ public sealed class KeyboardShortcutsAdorner : Adorner
                 );
                 if (render)
                 {
-                    dc.DrawText(plus, new Point(offsetX + 2, midY - (plus.Height / 2)));
+                    dc.DrawText(
+                        plus,
+                        new Point(
+                            offsetX + KeyGestureBadgeMetrics.SeparatorGapBefore,
+                            midY - (plus.Height / 2)
+                        )
+                    );
                 }
-                offsetX += plus.Width + 4;
+                offsetX +=
+                    KeyGestureBadgeMetrics.SeparatorGapBefore
+                    + plus.Width
+                    + KeyGestureBadgeMetrics.SeparatorGapAfter;
             }
 
             FormattedText badgeText = BuildText(
@@ -326,66 +342,6 @@ public sealed class KeyboardShortcutsAdorner : Adorner
             offsetX += bw;
         }
         return offsetX - x;
-    }
-
-    /// <summary>Returns the ordered badge labels for an entry, e.g. ["Ctrl", "Shift", ","].</summary>
-    private static IEnumerable<string> BadgeLabels(KeyboardShortcutEntry entry)
-    {
-        if (entry.Modifiers.HasFlag(ModifierKeys.Control))
-        {
-            yield return "Ctrl";
-        }
-        if (entry.Modifiers.HasFlag(ModifierKeys.Alt))
-        {
-            yield return "Alt";
-        }
-        if (entry.Modifiers.HasFlag(ModifierKeys.Shift))
-        {
-            yield return "Shift";
-        }
-        yield return KeyLabel(entry.Key);
-    }
-
-    /// <summary>
-    /// Returns a human-readable modifier prefix such as <c>"Ctrl+Alt"</c>, or an empty string
-    /// when <paramref name="modifiers"/> is <see cref="ModifierKeys.None"/>.
-    /// </summary>
-    internal static string ModifiersLabel(ModifierKeys modifiers)
-    {
-        if (modifiers == ModifierKeys.None)
-        {
-            return string.Empty;
-        }
-
-        var parts = new List<string>(4);
-        if ((modifiers & ModifierKeys.Control) != 0)
-        {
-            parts.Add("Ctrl");
-        }
-        if ((modifiers & ModifierKeys.Alt) != 0)
-        {
-            parts.Add("Alt");
-        }
-        if ((modifiers & ModifierKeys.Shift) != 0)
-        {
-            parts.Add("Shift");
-        }
-        if ((modifiers & ModifierKeys.Windows) != 0)
-        {
-            parts.Add("Win");
-        }
-        return string.Join("+", parts);
-    }
-
-    /// <summary>
-    /// Returns a combined display label such as <c>"Ctrl+Shift+?"</c> or just <c>"?"</c>
-    /// when there are no modifiers.
-    /// </summary>
-    internal static string FullLabel(ModifierKeys modifiers, Key key)
-    {
-        string keyPart = KeyLabel(key);
-        string modPart = ModifiersLabel(modifiers);
-        return modPart.Length == 0 ? keyPart : $"{modPart}+{keyPart}";
     }
 
     // ── Measurement helpers ───────────────────────────────────────────────
@@ -467,34 +423,6 @@ public sealed class KeyboardShortcutsAdorner : Adorner
             brush,
             pixelsPerDip
         );
-
-    // ── Key label mapping ─────────────────────────────────────────────────
-
-    /// <summary>Returns a short, human-friendly label for a <see cref="Key"/> value.</summary>
-    internal static string KeyLabel(Key key) =>
-        key switch
-        {
-            Key.Escape => "Esc",
-            Key.Return => "Enter",
-            Key.Space => "Space",
-            Key.Tab => "Tab",
-            Key.Back => "Backspace",
-            Key.Delete => "Del",
-            Key.Home => "Home",
-            Key.End => "End",
-            Key.PageUp => "PgUp",
-            Key.PageDown => "PgDn",
-            Key.Left => "←",
-            Key.Right => "→",
-            Key.Up => "↑",
-            Key.Down => "↓",
-            Key.OemQuestion => "?",
-            Key.OemPeriod => ".",
-            Key.OemComma => ",",
-            Key.OemPlus => "+",
-            Key.OemMinus => "-",
-            _ => key.ToString(),
-        };
 
     // ── Theme value container ─────────────────────────────────────────────
 

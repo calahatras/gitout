@@ -13,6 +13,7 @@
         <ResourceDictionary Source="pack://application:,,,/Themes/AppTheme.xaml" />
         <ResourceDictionary Source="pack://application:,,,/Themes/Material/MaterialDesign.xaml" />
         <ResourceDictionary Source="pack://application:,,,/Themes/Material/Dark.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/Features/Input/KeyGestureBadges.xaml" />
       </ResourceDictionary.MergedDictionaries>
     </ResourceDictionary>
   </Application.Resources>

@@ -23,6 +23,7 @@
   <SolidColorBrush x:Key="MaterialLightDisabledText" Color="#80ffffff" />
   <SolidColorBrush x:Key="MaterialLightDividers" Color="#0cffffff" />
   <SolidColorBrush x:Key="MaterialLightFocused" Color="#0cffffff" />
+  <SolidColorBrush x:Key="MaterialLightOutline" Color="#1fffffff" />
   <!-- Palette -->
   <!-- Gray -->
   <SolidColorBrush x:Key="MaterialGray50" Color="#fafafa" />
@@ -78,6 +79,11 @@
   <SolidColorBrush x:Key="MaterialBackgroundDisabledButtonToggle" Color="black" />
   <StaticResourceExtension x:Key="MaterialBackgroundUnselectedChip" ResourceKey="MaterialGray700" />
   <SolidColorBrush x:Key="MaterialBackgroundDisabledListOption" Color="black" />
+  <!-- 24 dp elevation: #121212 with a 16 % white overlay -->
+  <SolidColorBrush x:Key="MaterialBackgroundElevated" Color="#383838" />
+  <SolidColorBrush x:Key="MaterialBackgroundScrim" Color="#52000000" />
+  <SolidColorBrush x:Key="MaterialScrollThumb" Color="#3dffffff" />
+  <SolidColorBrush x:Key="MaterialScrollThumbHover" Color="#61ffffff" />
   <!-- Foreground palette -->
   <SolidColorBrush x:Key="MaterialForegroundBase" Color="#ffffff" />
   <!--
