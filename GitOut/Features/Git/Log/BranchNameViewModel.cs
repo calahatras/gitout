@@ -6,17 +6,25 @@ using GitOut.Features.Wpf;
 
 namespace GitOut.Features.Git.Log;
 
-public class BranchNameViewModel
+public sealed class BranchNameViewModel
 {
     public BranchNameViewModel(
         GitBranchName model,
         IGitRepository repository,
         IGitRepositoryNotifier notifier,
-        ISnackbarService snack
+        ISnackbarService snack,
+        ICommand renameBranchCommand
     )
     {
         Name = model.Name;
         IconResource = model.IconResource;
+        // Renaming needs to open a modal prompt, which requires the navigation service owned by
+        // the log view model. The command is therefore provided by the owner and bound to this
+        // branch here, so the context menu can bind to it like the other per-branch commands.
+        RenameBranchCommand = new CallbackCommand(
+            () => renameBranchCommand.Execute(model),
+            () => model.IsLocalBranchType && renameBranchCommand.CanExecute(model)
+        );
         CopyBranchNameCommand = new CopyTextToClipBoardCommand<object>(
             o => model.Name,
             o => true,
@@ -80,5 +88,6 @@ public class BranchNameViewModel
 
     public ICommand CopyBranchNameCommand { get; }
     public ICommand CheckoutBranchCommand { get; }
+    public ICommand RenameBranchCommand { get; }
     public ICommand DeleteBranchCommand { get; }
 }

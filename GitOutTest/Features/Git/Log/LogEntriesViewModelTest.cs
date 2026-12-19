@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Windows.Input;
 using FakeItEasy;
 using GitOut.Features.Git.Files;
 using GitOut.Features.IO;
@@ -49,6 +50,7 @@ public class LogEntriesViewModelTest
             repository,
             notifier,
             snack,
+            A.Fake<ICommand>(),
             LogRevisionViewMode.CurrentRevision
         );
         Assert.That(actor, Is.Not.Null);
