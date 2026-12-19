@@ -1159,13 +1159,20 @@ public class GitLogViewModel
 
     private async Task RefreshWorktreesAsync()
     {
+        var worktrees = new List<GitWorktree>();
+        await foreach (GitWorktree worktree in Repository.WorktreeListAsync())
+        {
+            worktrees.Add(worktree);
+        }
+
         lock (activeWorktreesLock)
         {
             activeWorktrees.Clear();
-        }
-        await foreach (GitWorktree worktree in Repository.WorktreeListAsync())
-        {
-            lock (activeWorktreesLock)
+            foreach (
+                GitWorktree worktree in worktrees
+                    .OrderBy(w => w.Created is null)
+                    .ThenByDescending(w => w.Created)
+            )
             {
                 IGitRepository worktreeRepo = repositoryFactory.Create(worktree.Path);
                 activeWorktrees.Add(new GitWorktreeViewModel(worktree, worktreeRepo));
