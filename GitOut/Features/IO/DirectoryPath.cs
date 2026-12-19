@@ -27,5 +27,11 @@ public class DirectoryPath
 
     public string Normalize() => Directory.Replace('/', Path.DirectorySeparatorChar);
 
+    public bool IsSameDirectory(DirectoryPath other) =>
+        string.Equals(ToFullPath(this), ToFullPath(other), StringComparison.OrdinalIgnoreCase);
+
     public static DirectoryPath Create(string path) => new(path);
+
+    private static string ToFullPath(DirectoryPath path) =>
+        Path.TrimEndingDirectorySeparator(Path.GetFullPath(path.Normalize()));
 }

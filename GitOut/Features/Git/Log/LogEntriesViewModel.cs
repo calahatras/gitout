@@ -94,6 +94,18 @@ public class LogEntriesViewModel : INotifyPropertyChanged
             .AsReadOnly();
         HasBranches = Branches.Count > 0;
 
+        BranchesWithWorktree = Branches
+            .Where(branch => branch.WorktreePath is not null)
+            .ToList()
+            .AsReadOnly();
+        HasBranchesWithWorktree = BranchesWithWorktree.Count > 0;
+
+        WorktreeBranches = BranchesWithWorktree
+            .Where(branch => !branch.WorktreePath!.IsSameDirectory(repository.WorkingDirectory))
+            .ToList()
+            .AsReadOnly();
+        HasWorktreeBranches = WorktreeBranches.Count > 0;
+
         SelectFileCommand = new CallbackCommand<IGitFileEntryViewModel>(SelectItem);
     }
 
@@ -123,6 +135,13 @@ public class LogEntriesViewModel : INotifyPropertyChanged
     public bool IsSingleSelection => diff is null;
 
     public IReadOnlyCollection<BranchNameViewModel> Branches { get; }
+
+    public IReadOnlyCollection<BranchNameViewModel> BranchesWithWorktree { get; }
+
+    public IReadOnlyCollection<BranchNameViewModel> WorktreeBranches { get; }
+
+    public bool HasBranchesWithWorktree { get; }
+    public bool HasWorktreeBranches { get; }
 
     public IGitFileEntryViewModel? SelectedItem
     {

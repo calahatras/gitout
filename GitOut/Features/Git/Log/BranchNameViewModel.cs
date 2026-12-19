@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using System.Windows.Input;
+using GitOut.Features.IO;
 using GitOut.Features.Material.Snackbar;
 using GitOut.Features.Wpf;
 
@@ -17,10 +18,18 @@ public class BranchNameViewModel
     {
         Name = model.Name;
         IconResource = model.IconResource;
+        WorktreePath = model.WorktreePath;
         CopyBranchNameCommand = new CopyTextToClipBoardCommand<object>(
             o => model.Name,
             o => true,
             System.Windows.TextDataFormat.UnicodeText
+        );
+        CopyWorktreePathCommand = new CopyTextToClipBoardCommand<object>(
+            o => model.WorktreePath?.Normalize()!,
+            o => model.WorktreePath is not null,
+            System.Windows.TextDataFormat.UnicodeText,
+            text => snack.ShowSuccess("Copied worktree folder path to clipboard"),
+            e => snack.ShowError(e.Message, e)
         );
         CheckoutBranchCommand = new AsyncCallbackCommand(async () =>
         {
@@ -78,7 +87,11 @@ public class BranchNameViewModel
     public string Name { get; }
     public string IconResource { get; }
 
+    public DirectoryPath? WorktreePath { get; }
+
     public ICommand CopyBranchNameCommand { get; }
+
+    public ICommand CopyWorktreePathCommand { get; }
     public ICommand CheckoutBranchCommand { get; }
     public ICommand DeleteBranchCommand { get; }
 }
