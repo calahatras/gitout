@@ -1,5 +1,6 @@
 using System;
 using System.Text.RegularExpressions;
+using GitOut.Features.IO;
 
 namespace GitOut.Features.Git;
 
@@ -16,7 +17,7 @@ public class GitBranchName
         string type,
         string name,
         GitBranchName? upstream = null,
-        bool hasWorktree = false
+        DirectoryPath? worktreePath = null
     )
     {
         if (name.Length <= 1)
@@ -30,7 +31,7 @@ public class GitBranchName
         Type = type;
         Name = name;
         Upstream = upstream;
-        HasWorktree = hasWorktree;
+        WorktreePath = worktreePath;
         IconResource = type switch
         {
             LocalBranchType => "SourceCommitLocal",
@@ -43,7 +44,13 @@ public class GitBranchName
     public string Name { get; }
     public GitBranchName? Upstream { get; }
 
-    public bool HasWorktree { get; }
+    /// <summary>
+    /// Path of the worktree where this branch is currently checked out, or <c>null</c> if the
+    /// branch is not checked out in any worktree.
+    /// </summary>
+    public DirectoryPath? WorktreePath { get; }
+
+    public bool HasWorktree => WorktreePath is not null;
 
     public string IconResource { get; }
 
@@ -57,7 +64,7 @@ public class GitBranchName
     public static GitBranchName Create(
         string name,
         GitBranchName? upstream = null,
-        bool hasWorktree = false
+        DirectoryPath? worktreePath = null
     )
     {
         if (!name.StartsWith("refs"))
@@ -66,8 +73,8 @@ public class GitBranchName
         }
         string[] parts = name.Split('/', 3);
         return parts.Length > 2
-            ? new GitBranchName(parts[1], parts[2], upstream, hasWorktree)
-            : new GitBranchName(parts[1], parts[1], upstream, hasWorktree);
+            ? new GitBranchName(parts[1], parts[2], upstream, worktreePath)
+            : new GitBranchName(parts[1], parts[1], upstream, worktreePath);
     }
 
     public static GitBranchName CreateLocal(string name) => new(LocalBranchType, name);

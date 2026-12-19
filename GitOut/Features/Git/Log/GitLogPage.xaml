@@ -108,6 +108,38 @@
         CommandParameter="{Binding SelectedContext.Root}"
         IsEnabled="{Binding SelectedContext.IsSingleSelection}"
       />
+      <MenuItem
+        Header="Go to worktree"
+        ItemsSource="{Binding SelectedContext.WorktreeBranches}"
+        IsEnabled="{Binding SelectedContext.HasWorktreeBranches, FallbackValue=False}"
+      >
+        <MenuItem.ItemContainerStyle>
+          <Style TargetType="{x:Type MenuItem}">
+            <Setter Property="Header" Value="{Binding Name}" />
+            <Setter Property="ToolTip" Value="{Binding WorktreePath}" />
+            <Setter Property="Icon" Value="{StaticResource IconCanvas}" />
+            <Setter
+              Property="Command"
+              Value="{Binding DataContext.NavigateToBranchWorktreeCommand, RelativeSource={RelativeSource AncestorType={x:Type ContextMenu}}}"
+            />
+            <Setter Property="CommandParameter" Value="{Binding}" />
+          </Style>
+        </MenuItem.ItemContainerStyle>
+      </MenuItem>
+      <MenuItem
+        Header="Copy worktree folder path"
+        ItemsSource="{Binding SelectedContext.BranchesWithWorktree}"
+        IsEnabled="{Binding SelectedContext.HasBranchesWithWorktree, FallbackValue=False}"
+      >
+        <MenuItem.ItemContainerStyle>
+          <Style TargetType="{x:Type MenuItem}">
+            <Setter Property="Header" Value="{Binding Name}" />
+            <Setter Property="ToolTip" Value="{Binding WorktreePath}" />
+            <Setter Property="Icon" Value="{StaticResource IconCanvas}" />
+            <Setter Property="Command" Value="{Binding CopyWorktreePathCommand}" />
+          </Style>
+        </MenuItem.ItemContainerStyle>
+      </MenuItem>
       <Separator />
       <MenuItem Header="Cherry pick" IsEnabled="{Binding HasSelectedLogEntries}">
         <MenuItem Header="Cherry pick" Command="{Binding CherryPickCommand}" />
