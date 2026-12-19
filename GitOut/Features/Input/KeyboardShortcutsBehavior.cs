@@ -156,41 +156,13 @@ public static class KeyboardShortcutsBehavior
     private static List<KeyboardShortcutEntry> CollectEntries(UserControl root)
     {
         var entries = new List<KeyboardShortcutEntry>();
-        CollectFromElement(root, entries);
+        foreach (CollectedKeyBinding collected in KeyBindingCollector.Collect(root))
+        {
+            if (collected.ToEntry() is { } entry)
+            {
+                entries.Add(entry);
+            }
+        }
         return entries;
-    }
-
-    private static void CollectFromElement(
-        DependencyObject element,
-        List<KeyboardShortcutEntry> entries
-    )
-    {
-        // Collect from this element's own InputBindings (if it has any).
-        if (element is UIElement ui)
-        {
-            foreach (InputBinding binding in ui.InputBindings)
-            {
-                if (binding is KeyBinding kb && GetDescription(kb) is { Length: > 0 } description)
-                {
-                    entries.Add(
-                        new KeyboardShortcutEntry(
-                            kb.Key,
-                            description,
-                            GetCategory(kb),
-                            kb.Modifiers
-                        )
-                    );
-                }
-            }
-        }
-
-        // Recurse into logical children so bindings on nested ListViews, TextBoxes etc. are found.
-        foreach (object child in LogicalTreeHelper.GetChildren(element))
-        {
-            if (child is DependencyObject childDo)
-            {
-                CollectFromElement(childDo, entries);
-            }
-        }
     }
 }

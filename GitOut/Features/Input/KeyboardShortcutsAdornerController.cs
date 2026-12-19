@@ -18,8 +18,9 @@ namespace GitOut.Features.Input;
 /// further teardown code is needed in the page.
 /// </para>
 /// <para>
-/// Global <see cref="NavigatorShell"/> shortcuts from <see cref="KeyboardShortcutCommands.GlobalShortcuts"/>
-/// are automatically appended after the page-specific shortcuts, so callers never have to add them manually.
+/// Global shortcuts are appended after the page-specific shortcuts when the overlay opens: the
+/// described <see cref="KeyBinding"/>s of the page's window (the <c>NavigatorShell</c>), then
+/// <see cref="KeyboardShortcutCommands.ZoomShortcuts"/>.
 /// </para>
 /// </summary>
 /// <example>
@@ -42,8 +43,7 @@ internal sealed class KeyboardShortcutsAdornerController
     private readonly IOptionsMonitor<KeyboardShortcutsOptions> options;
     private readonly IOptionsWriter<KeyboardShortcutsOptions> optionsWriter;
 
-    // Page-specific + global shortcuts merged once at construction time.
-    private readonly IReadOnlyList<KeyboardShortcutEntry> shortcuts;
+    private readonly IReadOnlyList<KeyboardShortcutEntry> pageShortcuts;
 
     private KeyboardShortcutsAdorner? adorner;
     private KeyBinding? keyBinding;
@@ -70,11 +70,7 @@ internal sealed class KeyboardShortcutsAdornerController
         this.options = options;
         this.optionsWriter = optionsWriter;
 
-        // Merge: page shortcuts first, global shortcuts last.
-        shortcuts =
-            pageShortcuts.Count == 0
-                ? KeyboardShortcutCommands.GlobalShortcuts
-                : pageShortcuts.Concat(KeyboardShortcutCommands.GlobalShortcuts).ToArray();
+        this.pageShortcuts = pageShortcuts;
 
         onEscapePressed = OnEscapePressed;
 
@@ -109,7 +105,12 @@ internal sealed class KeyboardShortcutsAdornerController
             return;
         }
 
-        adorner = new KeyboardShortcutsAdorner(owner, shortcuts);
+        // The window is only known once the page is in the visual tree, so global shortcuts
+        // are collected here rather than in the constructor.
+        adorner = new KeyboardShortcutsAdorner(
+            owner,
+            BuildEntries(pageShortcuts, Window.GetWindow(owner))
+        );
         adorner.DismissRequested += OnDismissRequested;
         layer.Add(adorner);
 
@@ -119,6 +120,21 @@ internal sealed class KeyboardShortcutsAdornerController
         // The toolbar button that invoked this command steals focus from the page.
         // Restore it so the hotkey and Escape handler keep working.
         FocusOwner();
+    }
+
+    internal static IReadOnlyList<KeyboardShortcutEntry> BuildEntries(
+        IReadOnlyList<KeyboardShortcutEntry> pageShortcuts,
+        Window? window
+    )
+    {
+        IEnumerable<KeyboardShortcutEntry> windowShortcuts = window is null
+            ? []
+            : KeyBindingCollector
+                .CollectOwn(window)
+                .Select(collected => collected.ToEntry())
+                .OfType<KeyboardShortcutEntry>();
+
+        return [.. pageShortcuts, .. windowShortcuts, .. KeyboardShortcutCommands.ZoomShortcuts];
     }
 
     private void HideAdorner()

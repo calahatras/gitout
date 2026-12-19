@@ -137,8 +137,7 @@ public class NavigationService : INavigationService
 
     public void Navigate(string pageName, object? options)
     {
-        Type pageType =
-            Type.GetType(pageName)
+        Type pageType = Type.GetType(pageName)
             ?? throw new ArgumentNullException(nameof(pageName), $"Invalid page name {pageName}");
         if (options is not null)
         {
@@ -205,8 +204,11 @@ public class NavigationService : INavigationService
         else
         {
             viewModel.IsStatusBarVisible = overrideOptions.IsStatusBarVisible;
-            Point location =
-                parent!.shell?.PointToScreen(overrideOptions.Offset) ?? overrideOptions.Offset;
+            // Dialog windows (text prompts) have no pages to jump between, and navigating
+            // away from a prompt would lose it, so their command palette stays off.
+            viewModel.Palette.IsEnabled = false;
+            Point location = parent!.shell?.PointToScreen(overrideOptions.Offset)
+                ?? overrideOptions.Offset;
             windowOptions = Microsoft.Extensions.Options.Options.Create(
                 NavigationWindowOptions.FromPosition(location, overrideOptions.WindowSize)
             );

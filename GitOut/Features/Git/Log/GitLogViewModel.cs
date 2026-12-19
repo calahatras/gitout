@@ -22,6 +22,7 @@ using GitOut.Features.IO;
 using GitOut.Features.Material.Snackbar;
 using GitOut.Features.Navigation;
 using GitOut.Features.Options;
+using GitOut.Features.Palette;
 using GitOut.Features.Settings;
 using GitOut.Features.Text;
 using GitOut.Features.Wpf;
@@ -33,6 +34,7 @@ public class GitLogViewModel
     : INotifyPropertyChanged,
         INavigationListener,
         INavigationFallback,
+        IRepositoryContext,
         IDisposable
 {
     private static readonly Size PromptSize = new(400, 130);
@@ -135,9 +137,9 @@ public class GitLogViewModel
             defaultWorktreePrefixPath = options.DefaultPrefixPath;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(NewWorktreePath)));
         });
-        GitLogPageOptions options =
-            navigation.GetOptions<GitLogPageOptions>(typeof(GitLogPage).FullName!)
-            ?? throw new InvalidOperationException("Options may not be null");
+        GitLogPageOptions options = navigation.GetOptions<GitLogPageOptions>(
+            typeof(GitLogPage).FullName!
+        ) ?? throw new InvalidOperationException("Options may not be null");
         Repository = options.Repository;
         monitor = new GitRepositoryMonitor();
         monitor.LogChanged += OnLogChanged;
@@ -964,13 +966,27 @@ public class GitLogViewModel
         defaultWorktreePrefixPath.Replace("<name>", NewWorktreeName, StringComparison.Ordinal);
 
     public ICommand NavigateToStageAreaCommand { get; }
+
+    [PaletteCommand("Create stash", Keywords = "save changes")]
     public ICommand CreateStashCommand { get; }
+
+    [PaletteCommand("Refresh stashes", Keywords = "reload")]
     public ICommand RefreshStashesCommand { get; }
+
+    [PaletteCommand("Refresh status", Keywords = "reload")]
     public ICommand RefreshStatusCommand { get; }
     public ICommand ApplyStashCommand { get; }
+
+    [PaletteCommand("Pop stash", Effect = CommandEffect.Destructive)]
     public ICommand PopStashCommand { get; }
+
+    [PaletteCommand("Drop stash", Effect = CommandEffect.Destructive)]
     public ICommand DropStashCommand { get; }
+
+    [PaletteCommand("Fetch remotes", Keywords = "download update origin")]
     public ICommand FetchRemotesCommand { get; }
+
+    [PaletteCommand("Prune remotes", Keywords = "fetch clean branches")]
     public ICommand PruneRemotesCommand { get; }
     public ICommand CreateBranchFromCommitCommand { get; }
     public ICommand CherryPickCommand { get; }
@@ -978,7 +994,11 @@ public class GitLogViewModel
     public ICommand CheckoutCommitCommand { get; }
     public ICommand CheckoutBranchCommand { get; }
     public ICommand SwitchWorktreeCommand { get; }
+
+    [PaletteCommand("Remove worktree", Effect = CommandEffect.Destructive)]
     public ICommand RemoveWorktreeCommand { get; }
+
+    [PaletteCommand("Create worktree", Keywords = "add checkout")]
     public ICommand CreateWorktreeCommand { get; }
     public ICommand CreateWorktreeFromCommitCommand { get; }
     public ICommand CreateWorktreeDetachedFromCommitCommand { get; }
@@ -990,6 +1010,8 @@ public class GitLogViewModel
     public ICommand SelectCommitCommand { get; }
     public ICommand AppendSelectCommitCommand { get; }
     public ICommand CloseAutocompleteCommand { get; }
+
+    [PaletteCommand("Search files", Keywords = "find")]
     public ICommand ShowSearchFilesCommand { get; }
     public ICommand CloseDetailsCommand { get; }
     public ICommand SwapCommitsCommand { get; }
