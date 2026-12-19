@@ -51,6 +51,7 @@ public interface IGitRepository
     Task AddAsync(GitStatusChange change, AddOptions options);
     Task CheckoutAsync(GitStatusChange change);
     Task CreateBranchAsync(GitBranchName name, GitCreateBranchOptions? options = default);
+    Task RenameBranchAsync(GitBranchName name, GitBranchName newName);
     Task<GitDeleteResult> DeleteBranchAsync(
         GitBranchName name,
         GitDeleteBranchOptions? options = default
