@@ -10,6 +10,7 @@ using GitOut.Features.Material.Snackbar;
 using GitOut.Features.Navigation;
 using GitOut.Features.Options;
 using GitOut.Features.Settings;
+using GitOut.Features.Text;
 using GitOut.Features.Wpf;
 using Microsoft.Extensions.Options;
 using NUnit.Framework;
@@ -170,5 +171,107 @@ public class GitLogViewModelTest
         // Assert
         _ = A.CallTo(() => snackbarService.ShowAsync(A<ISnackBuilder>._))
             .MustHaveHappenedOnceExactly();
+    }
+
+    [Test]
+    public async Task RenameBranchCommand_ShouldRenameBranch_WhenPromptIsConfirmed()
+    {
+        GitLogViewModel viewModel = CreateViewModel();
+        GitBranchName branch = GitBranchName.CreateLocal("feature/old");
+        GitBranchName newName = GitBranchName.CreateLocal("feature/new");
+        INavigationService prompt = FakePromptReturning(newName);
+
+        var tcs = new TaskCompletionSource<bool>();
+        _ = A.CallTo(() => snackbarService.ShowSuccess(A<string>._))
+            .Invokes(() => tcs.TrySetResult(true));
+
+        viewModel.RenameBranchCommand.Execute(branch);
+        prompt.Closed += Raise.With(EventArgs.Empty);
+        _ = await tcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        _ = A.CallTo(() => repository.RenameBranchAsync(branch, newName))
+            .MustHaveHappenedOnceExactly();
+        _ = A.CallTo(() => snackbarService.ShowSuccess("Renamed branch feature/old to feature/new"))
+            .MustHaveHappenedOnceExactly();
+    }
+
+    [Test]
+    public void RenameBranchCommand_ShouldNotRename_WhenPromptIsCancelled()
+    {
+        GitLogViewModel viewModel = CreateViewModel();
+        GitBranchName branch = GitBranchName.CreateLocal("feature/old");
+        INavigationService prompt = FakePromptReturning(null);
+
+        viewModel.RenameBranchCommand.Execute(branch);
+        prompt.Closed += Raise.With(EventArgs.Empty);
+
+        A.CallTo(() => repository.RenameBranchAsync(A<GitBranchName>._, A<GitBranchName>._))
+            .MustNotHaveHappened();
+    }
+
+    [Test]
+    public async Task RenameBranchCommand_ShouldShowError_WhenRenameFails()
+    {
+        GitLogViewModel viewModel = CreateViewModel();
+        GitBranchName branch = GitBranchName.CreateLocal("feature");
+        GitBranchName newName = GitBranchName.CreateLocal("main");
+        INavigationService prompt = FakePromptReturning(newName);
+        var error = new InvalidOperationException("Could not rename branch: already exists");
+        _ = A.CallTo(() => repository.RenameBranchAsync(branch, newName)).Throws(error);
+
+        var tcs = new TaskCompletionSource<bool>();
+        _ = A.CallTo(() =>
+                snackbarService.ShowError(A<string>._, A<Exception>._, A<TimeSpan?>._)
+            )
+            .Invokes(() => tcs.TrySetResult(true));
+
+        viewModel.RenameBranchCommand.Execute(branch);
+        prompt.Closed += Raise.With(EventArgs.Empty);
+        _ = await tcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        _ = A.CallTo(() => snackbarService.ShowError(error.Message, error, A<TimeSpan?>._))
+            .MustHaveHappenedOnceExactly();
+        A.CallTo(() => snackbarService.ShowSuccess(A<string>._)).MustNotHaveHappened();
+    }
+
+    [Test]
+    public void RenameBranchCommand_ShouldNotExecute_ForRemoteBranch()
+    {
+        GitLogViewModel viewModel = CreateViewModel();
+        var remote = GitBranchName.Create("refs/remotes/origin/main");
+
+        Assert.That(viewModel.RenameBranchCommand.CanExecute(remote), Is.False);
+        Assert.That(
+            viewModel.RenameBranchCommand.CanExecute(GitBranchName.CreateLocal("main")),
+            Is.True
+        );
+    }
+
+    private GitLogViewModel CreateViewModel() =>
+        new(
+            navigationService,
+            titleService,
+            watchProvider,
+            repositoryFactory,
+            snackbarService,
+            stagingOptions,
+            updateStageOptions,
+            A.Fake<IOptionsMonitor<GitLogOptions>>(),
+            worktreeOptions
+        );
+
+    private INavigationService FakePromptReturning(GitBranchName? result)
+    {
+        INavigationService prompt = A.Fake<INavigationService>();
+        _ = A.CallTo(() => prompt.GetDialogResult<GitBranchName>()).Returns(result);
+        _ = A.CallTo(() =>
+                navigationService.NavigateNewWindow(
+                    typeof(TextPromptPage).FullName!,
+                    A<object?>._,
+                    A<NavigationOverrideOptions?>._
+                )
+            )
+            .Returns(prompt);
+        return prompt;
     }
 }
