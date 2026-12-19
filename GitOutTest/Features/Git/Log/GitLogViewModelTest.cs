@@ -216,4 +216,75 @@ public class GitLogViewModelTest
                 created
             );
     }
+
+    [Test]
+    public async Task ToggleBranchFoldCommand_ShouldFoldAndUnfoldBranchCommits()
+    {
+        IOptionsMonitor<GitLogOptions> logOptions = A.Fake<IOptionsMonitor<GitLogOptions>>();
+        var viewModel = new GitLogViewModel(
+            navigationService,
+            titleService,
+            watchProvider,
+            repositoryFactory,
+            snackbarService,
+            stagingOptions,
+            updateStageOptions,
+            logOptions,
+            worktreeOptions
+        );
+
+        GitHistoryEvent a = CreateCommit('a', 'b');
+        GitHistoryEvent b = CreateCommit('b', 'c');
+        GitHistoryEvent c = CreateCommit('c', null);
+        a.Branches.Add(GitBranchName.Create("refs/heads/main"));
+        var byId = new Dictionary<GitCommitId, GitHistoryEvent>
+        {
+            [a.Id] = a,
+            [b.Id] = b,
+            [c.Id] = c,
+        };
+        foreach (GitHistoryEvent commit in byId.Values)
+        {
+            commit.ResolveParents(byId);
+        }
+        _ = A.CallTo(() => repository.LogAsync(A<LogOptions>._))
+            .Returns(Task.FromResult<IEnumerable<GitHistoryEvent>>([a, b, c]));
+        _ = A.CallTo(() => repository.StatusAsync()).Returns(new GitStatusResult([]));
+
+        var loaded = new TaskCompletionSource();
+        viewModel.PropertyChanged += (sender, args) =>
+        {
+            if (args.PropertyName == nameof(GitLogViewModel.IsWorking) && !viewModel.IsWorking)
+            {
+                _ = loaded.TrySetResult();
+            }
+        };
+        viewModel.RefreshStatusCommand.Execute(null);
+        await loaded.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        GitTreeEvent tip = viewModel.Entries.SourceCollection.Cast<GitTreeEvent>().First();
+        Assert.That(tip.CanFold, Is.True);
+
+        viewModel.ToggleBranchFoldCommand.Execute(tip);
+
+        GitTreeEvent[] folded = [.. viewModel.Entries.SourceCollection.Cast<GitTreeEvent>()];
+        Assert.That(folded.Select(e => e.Event), Is.EqualTo(new[] { a, c }));
+        Assert.That(folded[0].IsFolded, Is.True);
+
+        viewModel.ToggleBranchFoldCommand.Execute(folded[0]);
+
+        GitTreeEvent[] unfolded = [.. viewModel.Entries.SourceCollection.Cast<GitTreeEvent>()];
+        Assert.That(unfolded.Select(e => e.Event), Is.EqualTo(new[] { a, b, c }));
+        Assert.That(unfolded[0].IsFolded, Is.False);
+    }
+
+    private static GitHistoryEvent CreateCommit(char id, char? parent) =>
+        GitHistoryEvent
+            .Builder()
+            .ParseHash(new string(id, 40) + (parent is char p ? new string(p, 40) : string.Empty))
+            .ParseDate(1613333029)
+            .ParseAuthorName("user")
+            .ParseAuthorEmail("user@example.com")
+            .ParseSubject($"commit {id}")
+            .Build();
 }

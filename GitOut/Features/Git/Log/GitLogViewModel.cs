@@ -58,6 +58,12 @@ public class GitLogViewModel
     private readonly object entriesLock = new();
     private readonly RangeObservableCollection<GitTreeEvent> entries = [];
 
+    // Keyed by branch name instead of commit id, so a branch stays folded when its tip moves.
+    // Locked on access, since the log is rebuilt on background threads.
+    private readonly HashSet<string> foldedBranches = [];
+
+    private IReadOnlyList<GitHistoryEvent> history = [];
+
     private readonly object remotesLock = new();
     private readonly ObservableCollection<GitRemoteViewModel> remotes = [];
 
@@ -135,9 +141,9 @@ public class GitLogViewModel
             defaultWorktreePrefixPath = options.DefaultPrefixPath;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(NewWorktreePath)));
         });
-        GitLogPageOptions options =
-            navigation.GetOptions<GitLogPageOptions>(typeof(GitLogPage).FullName!)
-            ?? throw new InvalidOperationException("Options may not be null");
+        GitLogPageOptions options = navigation.GetOptions<GitLogPageOptions>(
+            typeof(GitLogPage).FullName!
+        ) ?? throw new InvalidOperationException("Options may not be null");
         Repository = options.Repository;
         monitor = new GitRepositoryMonitor();
         monitor.LogChanged += OnLogChanged;
@@ -221,7 +227,8 @@ public class GitLogViewModel
                 monitor.CreateCallback(),
                 snack,
                 RevisionViewMode,
-                ignoreWhitespace ? DiffOptions.Builder().IgnoreAllSpace().Build() : null
+                ignoreWhitespace ? DiffOptions.Builder().IgnoreAllSpace().Build() : null,
+                parentId: SelectedFoldBaseId
             );
             ViewMode = SelectedContext is null ? LogViewMode.None : LogViewMode.Files;
             RevisionViewMode =
@@ -679,17 +686,7 @@ public class GitLogViewModel
             },
             () => selectedLogEntries.Count == 2
         );
-        SelectCommitCommand = new NotNullCallbackCommand<GitHistoryEvent>(commit =>
-        {
-            EntryInView = null;
-            foreach (GitTreeEvent entry in entries)
-            {
-                entry.IsSelected = false;
-            }
-            GitTreeEvent gitTreeEvent = entries.First(e => e.Event.Id == commit.Id);
-            EntryInView = gitTreeEvent;
-            gitTreeEvent.IsSelected = true;
-        });
+        SelectCommitCommand = new NotNullCallbackCommand<GitHistoryEvent>(SelectCommit);
 
         DecreaseContextLinesCommand = new CallbackCommand(() =>
             ContextLines = Math.Max(0, ContextLines - 1)
@@ -699,7 +696,11 @@ public class GitLogViewModel
         );
 
         AppendSelectCommitCommand = new NotNullCallbackCommand<GitHistoryEvent>(commit =>
-            entries.First(e => e.Event.Id == commit.Id).IsSelected = true
+            _ = FindEntry(commit.Id)?.IsSelected = true
+        );
+        ToggleBranchFoldCommand = new NotNullCallbackCommand<GitTreeEvent>(
+            ToggleBranchFold,
+            entry => entry.CanFold
         );
         CloseAutocompleteCommand = new CallbackCommand(() => IsSearchDisplayed = false);
         ShowSearchFilesCommand = new CallbackCommand(() => IsSearchDisplayed = true);
@@ -759,7 +760,8 @@ public class GitLogViewModel
                         monitor.CreateCallback(),
                         snack,
                         RevisionViewMode,
-                        value ? DiffOptions.Builder().IgnoreAllSpace().Build() : null
+                        value ? DiffOptions.Builder().IgnoreAllSpace().Build() : null,
+                        parentId: SelectedFoldBaseId
                     );
                     RefreshSelectedContext();
                 }
@@ -989,6 +991,8 @@ public class GitLogViewModel
     public ICommand SquashCommitsCommand { get; }
     public ICommand SelectCommitCommand { get; }
     public ICommand AppendSelectCommitCommand { get; }
+
+    public ICommand ToggleBranchFoldCommand { get; }
     public ICommand CloseAutocompleteCommand { get; }
     public ICommand ShowSearchFilesCommand { get; }
     public ICommand CloseDetailsCommand { get; }
@@ -1097,36 +1101,30 @@ public class GitLogViewModel
     private async Task CheckRepositoryStatusAsync()
     {
         IsWorking = true;
-        IEnumerable<GitTreeEvent>? history = await Task.Run(async () =>
-            {
-                IEnumerable<GitHistoryEvent> tree = await Repository
-                    .LogAsync(
-                        new LogOptions
-                        {
-                            IncludeRemotes = IncludeRemotes,
-                            IncludeStashes = IncludeStashes,
-                        }
-                    )
-                    .ConfigureAwait(false);
-
-                IEnumerable<GitTreeEvent>? result = BuildTree(tree);
-                var selected = entries.Where(e => e.IsSelected).Select(e => e.Event.Id).ToList();
-
-                foreach (GitTreeEvent item in result)
+        (IReadOnlyList<GitHistoryEvent> log, IReadOnlyList<GitTreeEvent> rows) = await Task.Run(
+                async () =>
                 {
-                    if (selected.Contains(item.Event.Id))
-                    {
-                        item.IsSelected = true;
-                    }
+                    IEnumerable<GitHistoryEvent> tree = await Repository
+                        .LogAsync(
+                            new LogOptions
+                            {
+                                IncludeRemotes = IncludeRemotes,
+                                IncludeStashes = IncludeStashes,
+                            }
+                        )
+                        .ConfigureAwait(false);
+
+                    List<GitHistoryEvent> commits = [.. tree];
+                    return (commits, BuildEntries(commits));
                 }
-                return result;
-            })
+            )
             .ConfigureAwait(false);
 
         lock (entriesLock)
         {
+            history = log;
             entries.Clear();
-            entries.AddRange(history);
+            entries.AddRange(rows);
         }
         GitStatusResult status = await Repository.StatusAsync().ConfigureAwait(false);
         ChangesCount = status.Changes.Count;
@@ -1360,7 +1358,8 @@ public class GitLogViewModel
                         snack,
                         RevisionViewMode,
                         builder.Build(),
-                        previousSelection
+                        previousSelection,
+                        SelectedFoldBaseId
                     );
                     ViewMode = SelectedContext is null ? LogViewMode.None : LogViewMode.Files;
                 }
@@ -1388,22 +1387,95 @@ public class GitLogViewModel
         }
     }
 
-    private static List<GitTreeEvent> BuildTree(IEnumerable<GitHistoryEvent> log)
+    private IReadOnlyList<GitTreeEvent> BuildEntries(IReadOnlyList<GitHistoryEvent> log)
     {
-        var stopwatch = Stopwatch.StartNew();
-        var events = new List<GitTreeEvent>();
-        IEnumerable<TreeBuildingLeaf> leafs = Enumerable.Empty<TreeBuildingLeaf>();
-        GitTreeEvent.ResetColors();
-        foreach (GitHistoryEvent item in log)
+        HashSet<string> folded;
+        lock (foldedBranches)
         {
-            var node = new GitTreeEvent(item);
-            leafs = node.Process(leafs);
-            events.Add(node);
+            folded = [.. foldedBranches];
         }
-        Trace.WriteLine($"Built git tree: {stopwatch.Elapsed.TotalMilliseconds}ms");
+        HashSet<GitCommitId> selected;
+        lock (entriesLock)
+        {
+            selected = [.. entries.Where(e => e.IsSelected).Select(e => e.Event.Id)];
+        }
 
-        return events;
+        IReadOnlyList<GitTreeEvent> result = GitTreeBuilder.Build(log, folded);
+        foreach (GitTreeEvent item in result)
+        {
+            if (
+                selected.Contains(item.Event.Id)
+                || (item.IsFolded && item.Fold!.Commits.Any(c => selected.Contains(c.Id)))
+            )
+            {
+                item.IsSelected = true;
+            }
+        }
+        return result;
     }
+
+    private void ToggleBranchFold(GitTreeEvent entry)
+    {
+        if (!entry.CanFold)
+        {
+            return;
+        }
+
+        // One folded label is enough to fold a commit, so unfolding has to remove all of them.
+        IEnumerable<string> keys = entry.Event.Branches.Select(BranchFold.KeyOf);
+        lock (foldedBranches)
+        {
+            if (entry.IsFolded)
+            {
+                foldedBranches.ExceptWith(keys);
+            }
+            else
+            {
+                foldedBranches.UnionWith(keys);
+            }
+        }
+
+        IReadOnlyList<GitHistoryEvent> log;
+        lock (entriesLock)
+        {
+            log = history;
+        }
+        IReadOnlyList<GitTreeEvent> rows = BuildEntries(log);
+        lock (entriesLock)
+        {
+            entries.Clear();
+            entries.AddRange(rows);
+        }
+        UpdateHighlights();
+    }
+
+    private void SelectCommit(GitHistoryEvent commit)
+    {
+        EntryInView = null;
+        foreach (GitTreeEvent entry in entries)
+        {
+            entry.IsSelected = false;
+        }
+        if (FindEntry(commit.Id) is GitTreeEvent gitTreeEvent)
+        {
+            EntryInView = gitTreeEvent;
+            gitTreeEvent.IsSelected = true;
+        }
+    }
+
+    private GitTreeEvent? FindEntry(GitCommitId id)
+    {
+        lock (entriesLock)
+        {
+            return entries.FirstOrDefault(e => e.Event.Id == id)
+                ?? entries.FirstOrDefault(e =>
+                    e.IsFolded && e.Fold!.Commits.Any(commit => commit.Id == id)
+                );
+        }
+    }
+
+    private GitCommitId? SelectedFoldBaseId =>
+        selectedLogEntries is [{ IsFolded: true } folded] ? folded.VisibleParent?.Id : null;
 
     private bool SetProperty<T>(ref T prop, T value, [CallerMemberName] string? propertyName = null)
     {

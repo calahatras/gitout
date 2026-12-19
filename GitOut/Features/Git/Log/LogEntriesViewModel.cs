@@ -33,12 +33,17 @@ public class LogEntriesViewModel : INotifyPropertyChanged
     private IGitFileEntryViewModel? selectedItem;
     private readonly DiffOptions? options;
 
+    // Differs from the parent of the root when a branch is folded, so that the diff covers all
+    // folded commits.
+    private readonly GitCommitId? parentId;
+
     private LogEntriesViewModel(
         GitHistoryEvent root,
         IGitRepository repository,
         IGitRepositoryNotifier notifier,
         ISnackbarService snack,
-        DiffOptions? options = null
+        DiffOptions? options = null,
+        GitCommitId? parentId = null
     )
     {
         Root = root;
@@ -46,6 +51,7 @@ public class LogEntriesViewModel : INotifyPropertyChanged
         this.notifier = notifier;
         this.snack = snack;
         this.options = options;
+        this.parentId = parentId ?? root.ParentId;
         AllFiles = new SortedLazyAsyncCollection<IGitFileEntryViewModel, RelativeDirectoryPath>(
             _ => ListAllFilesAsync(),
             IGitDirectoryEntryViewModel.CompareItems
@@ -62,7 +68,7 @@ public class LogEntriesViewModel : INotifyPropertyChanged
         diffFiles = new SortedLazyAsyncCollection<IGitFileEntryViewModel, RelativeDirectoryPath>(
             relativePath =>
                 GitFileEntryViewModelFactory.DiffIdAsync(
-                    diff?.Id ?? root.ParentId,
+                    diff?.Id ?? parentId,
                     root.Id,
                     repository,
                     RelativeDirectoryPath.Root,
@@ -77,7 +83,7 @@ public class LogEntriesViewModel : INotifyPropertyChanged
         >(
             relativePath =>
                 GitFileEntryViewModelFactory.DiffAllAsync(
-                    diff?.Id ?? root.ParentId,
+                    diff?.Id ?? parentId,
                     root.Id,
                     repository,
                     options
@@ -183,7 +189,8 @@ public class LogEntriesViewModel : INotifyPropertyChanged
         ISnackbarService snack,
         LogRevisionViewMode mode,
         DiffOptions? options = null,
-        IGitFileEntryViewModel? previousSelection = null
+        IGitFileEntryViewModel? previousSelection = null,
+        GitCommitId? parentId = null
     )
         where T : GitHistoryEvent
     {
@@ -195,7 +202,14 @@ public class LogEntriesViewModel : INotifyPropertyChanged
         if (entries.Count == 1)
         {
             // single item, show file content and diff against parent
-            context = new LogEntriesViewModel(entries[0], repository, notifier, snack, options);
+            context = new LogEntriesViewModel(
+                entries[0],
+                repository,
+                notifier,
+                snack,
+                options,
+                parentId
+            );
         }
         else //if (entries.Count == 2)
         {

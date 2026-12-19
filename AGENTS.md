@@ -5,6 +5,7 @@ It features various views from which a user can run git commands from the UI
 
 - Workspaces - a list of git folders.
 - Log - a version tree with a list of git commits each displaying a subject line, date, and author. A user can select commits and compare them, showing file versions and changes.
+  A labelled commit (branch tip) can be folded with the button after its branch names, hiding the commits that belong only to that branch (see `BranchFold` and `GitTreeBuilder` in `Features/Git/Log`). Fold state is kept in memory per branch name.
 - Stage - show a list of changed files in the current workspace or index.
 - Settings - Configuration for the application
 
