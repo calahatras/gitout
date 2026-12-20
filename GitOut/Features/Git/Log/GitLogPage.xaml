@@ -139,6 +139,19 @@
       </MenuItem>
       <Separator />
       <MenuItem
+        Header="Rename branch"
+        ItemsSource="{Binding SelectedContext.Branches}"
+        IsEnabled="{Binding SelectedContext.HasBranches}"
+      >
+        <MenuItem.ItemContainerStyle>
+          <Style TargetType="{x:Type MenuItem}">
+            <Setter Property="Header" Value="{Binding Name}" />
+            <Setter Property="Icon" Value="{StaticResource IconCanvas}" />
+            <Setter Property="Command" Value="{Binding RenameBranchCommand}" />
+          </Style>
+        </MenuItem.ItemContainerStyle>
+      </MenuItem>
+      <MenuItem
         Header="Delete branch"
         ItemsSource="{Binding SelectedContext.Branches}"
         IsEnabled="{Binding SelectedContext.HasBranches}"

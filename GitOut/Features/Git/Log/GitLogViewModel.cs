@@ -207,6 +207,49 @@ public class GitLogViewModel
             await RefreshStashListAsync();
         });
 
+        RenameBranchCommand = new NotNullCallbackCommand<GitBranchName>(
+            branch =>
+            {
+                INavigationService child = navigation.NavigateNewWindow(
+                    typeof(TextPromptPage).FullName!,
+                    new TextPromptOptions(
+                        branch.Name,
+                        "Branch name",
+                        // Disallow confirming with the unchanged name, which git would reject
+                        name => GitBranchName.IsValid(name) && name != branch.Name,
+                        GitBranchName.CreateLocal,
+                        "Rename branch",
+                        "RENAME"
+                    ),
+                    new NavigationOverrideOptions(
+                        PromptSize,
+                        PromptOffset,
+                        IsModal: true,
+                        IsStatusBarVisible: false,
+                        IsTransparent: true
+                    )
+                );
+                child.Closed += async (sender, args) =>
+                {
+                    GitBranchName? newName = child.GetDialogResult<GitBranchName>();
+                    if (newName is not null)
+                    {
+                        try
+                        {
+                            await Repository.RenameBranchAsync(branch, newName);
+                            await CheckRepositoryStatusAsync();
+                            snack.ShowSuccess($"Renamed branch {branch.Name} to {newName.Name}");
+                        }
+                        catch (InvalidOperationException ioe)
+                        {
+                            snack.ShowError(ioe.Message, ioe, TimeSpan.FromSeconds(4));
+                        }
+                    }
+                };
+            },
+            branch => branch.IsLocalBranchType
+        );
+
         selectedLogEntries.CollectionChanged += (sender, args) =>
         {
             selectionMode = LogSelectionMode.Log;
@@ -220,6 +263,7 @@ public class GitLogViewModel
                 Repository,
                 monitor.CreateCallback(),
                 snack,
+                RenameBranchCommand,
                 RevisionViewMode,
                 ignoreWhitespace ? DiffOptions.Builder().IgnoreAllSpace().Build() : null
             );
@@ -758,6 +802,7 @@ public class GitLogViewModel
                         Repository,
                         monitor.CreateCallback(),
                         snack,
+                        RenameBranchCommand,
                         RevisionViewMode,
                         value ? DiffOptions.Builder().IgnoreAllSpace().Build() : null
                     );
@@ -973,6 +1018,7 @@ public class GitLogViewModel
     public ICommand FetchRemotesCommand { get; }
     public ICommand PruneRemotesCommand { get; }
     public ICommand CreateBranchFromCommitCommand { get; }
+    public ICommand RenameBranchCommand { get; }
     public ICommand CherryPickCommand { get; }
     public ICommand CherryPickAdvancedCommand { get; }
     public ICommand CheckoutCommitCommand { get; }
@@ -1351,6 +1397,7 @@ public class GitLogViewModel
                         Repository,
                         monitor.CreateCallback(),
                         snack,
+                        RenameBranchCommand,
                         RevisionViewMode,
                         builder.Build(),
                         previousSelection
@@ -1365,6 +1412,7 @@ public class GitLogViewModel
                         Repository,
                         monitor.CreateCallback(),
                         snack,
+                        RenameBranchCommand,
                         RevisionViewMode,
                         builder.Build(),
                         previousSelection
