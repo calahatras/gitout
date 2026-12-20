@@ -64,6 +64,7 @@ public class GitLogViewModel
     private readonly ObservableCollection<GitTreeEvent> selectedLogEntries = [];
     private readonly ObservableCollection<GitStashEventViewModel> selectedStashEntries = [];
     private readonly ISnackbarService snack;
+    private readonly INavigationService navigation;
     private readonly IOptionsWriter<GitStageOptions> updateStageOptions;
     private readonly IRepositoryWatcher repositoryWatcher;
     private readonly GitRepositoryMonitor monitor;
@@ -97,6 +98,7 @@ public class GitLogViewModel
     )
     {
         this.snack = snack;
+        this.navigation = navigation;
         this.repositoryFactory = repositoryFactory;
         this.updateStageOptions = updateStageOptions;
         showSpacesAsDots = stagingOptions.CurrentValue.ShowSpacesAsDots;
@@ -303,29 +305,12 @@ public class GitLogViewModel
             },
             id => id is not null
         );
-        SwitchWorktreeCommand = new AsyncCallbackCommand<GitWorktree>(
-            async worktree =>
-            {
-                if (worktree is null)
-                {
-                    return;
-                }
-                try
-                {
-                    // navigate to git log page with path set to worktree path
-                    IGitRepository newRepo = repositoryFactory.Create(worktree.Path);
-                    navigation.Navigate(
-                        typeof(GitLogPage).FullName!,
-                        GitLogPageOptions.OpenRepository(newRepo)
-                    );
-                    snack.ShowSuccess($"Switched to worktree {worktree.Branch.Name}");
-                }
-                catch (InvalidOperationException e)
-                {
-                    snack.ShowError("Could not switch to worktree", e, TimeSpan.FromSeconds(10));
-                }
-            },
-            worktree => worktree is not null
+        SwitchWorktreeCommand = new NotNullCallbackCommand<GitWorktree>(worktree =>
+            NavigateToWorktree(worktree.Path, worktree.Branch.Name)
+        );
+        NavigateToBranchWorktreeCommand = new NotNullCallbackCommand<BranchNameViewModel>(
+            NavigateToBranchWorktree,
+            CanNavigateToBranchWorktree
         );
         CheckoutBranchCommand = new AsyncCallbackCommand<GitBranchName>(
             async (branchName) =>
@@ -978,6 +963,8 @@ public class GitLogViewModel
     public ICommand CheckoutCommitCommand { get; }
     public ICommand CheckoutBranchCommand { get; }
     public ICommand SwitchWorktreeCommand { get; }
+
+    public ICommand NavigateToBranchWorktreeCommand { get; }
     public ICommand RemoveWorktreeCommand { get; }
     public ICommand CreateWorktreeCommand { get; }
     public ICommand CreateWorktreeFromCommitCommand { get; }
@@ -1170,6 +1157,34 @@ public class GitLogViewModel
                 IGitRepository worktreeRepo = repositoryFactory.Create(worktree.Path);
                 activeWorktrees.Add(new GitWorktreeViewModel(worktree, worktreeRepo));
             }
+        }
+    }
+
+    private void NavigateToWorktree(DirectoryPath path, string branchName)
+    {
+        try
+        {
+            IGitRepository newRepo = repositoryFactory.Create(path);
+            navigation.Navigate(
+                typeof(GitLogPage).FullName!,
+                GitLogPageOptions.OpenRepository(newRepo)
+            );
+            snack.ShowSuccess($"Switched to worktree {branchName}");
+        }
+        catch (InvalidOperationException e)
+        {
+            snack.ShowError("Could not switch to worktree", e, TimeSpan.FromSeconds(10));
+        }
+    }
+
+    private static bool CanNavigateToBranchWorktree(BranchNameViewModel branch) =>
+        branch.WorktreePath is not null;
+
+    private void NavigateToBranchWorktree(BranchNameViewModel branch)
+    {
+        if (branch.WorktreePath is DirectoryPath path)
+        {
+            NavigateToWorktree(path, branch.Name);
         }
     }
 

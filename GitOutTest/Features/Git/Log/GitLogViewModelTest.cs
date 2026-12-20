@@ -171,4 +171,63 @@ public class GitLogViewModelTest
         _ = A.CallTo(() => snackbarService.ShowAsync(A<ISnackBuilder>._))
             .MustHaveHappenedOnceExactly();
     }
+
+    [Test]
+    public void NavigateToBranchWorktreeCommandShouldOpenLogPageOfWorktree()
+    {
+        GitLogViewModel viewModel = CreateViewModel();
+        var worktreePath = DirectoryPath.Create("C:/repo-feature");
+        IGitRepository worktreeRepository = A.Fake<IGitRepository>();
+        _ = A.CallTo(() => repositoryFactory.Create(worktreePath)).Returns(worktreeRepository);
+        var branch = new BranchNameViewModel(
+            GitBranchName.Create("refs/heads/feature", worktreePath: worktreePath),
+            repository,
+            A.Fake<IGitRepositoryNotifier>(),
+            snackbarService
+        );
+
+        Assert.That(viewModel.NavigateToBranchWorktreeCommand.CanExecute(branch), Is.True);
+        viewModel.NavigateToBranchWorktreeCommand.Execute(branch);
+
+        _ = A.CallTo(() =>
+                navigationService.Navigate(
+                    typeof(GitLogPage).FullName!,
+                    A<GitLogPageOptions>.That.Matches(o => o.Repository == worktreeRepository)
+                )
+            )
+            .MustHaveHappenedOnceExactly();
+        _ = A.CallTo(() => snackbarService.ShowSuccess("Switched to worktree feature"))
+            .MustHaveHappenedOnceExactly();
+    }
+
+    [Test]
+    public void NavigateToBranchWorktreeCommandShouldNotExecuteForBranchWithoutWorktree()
+    {
+        GitLogViewModel viewModel = CreateViewModel();
+        var branch = new BranchNameViewModel(
+            GitBranchName.Create("refs/heads/feature"),
+            repository,
+            A.Fake<IGitRepositoryNotifier>(),
+            snackbarService
+        );
+
+        Assert.That(viewModel.NavigateToBranchWorktreeCommand.CanExecute(branch), Is.False);
+        viewModel.NavigateToBranchWorktreeCommand.Execute(branch);
+
+        A.CallTo(() => navigationService.Navigate(A<string>._, A<object?>._))
+            .MustNotHaveHappened();
+    }
+
+    private GitLogViewModel CreateViewModel() =>
+        new(
+            navigationService,
+            titleService,
+            watchProvider,
+            repositoryFactory,
+            snackbarService,
+            stagingOptions,
+            updateStageOptions,
+            A.Fake<IOptionsMonitor<GitLogOptions>>(),
+            worktreeOptions
+        );
 }

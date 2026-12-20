@@ -57,4 +57,102 @@ public class LogEntriesViewModelTest
         Assert.That(actor.RootFiles.OfType<IGitFileEntryViewModel>().Count(), Is.EqualTo(2));
         Assert.That(actor.RootFiles.OfType<IGitDirectoryEntryViewModel>().Count(), Is.EqualTo(1));
     }
+
+    [Test]
+    public void WorktreeBranchesShouldOnlyIncludeBranchesInOtherWorktrees()
+    {
+        GitHistoryEvent root = GitHistoryEvent
+            .Builder()
+            .ParseHash(new string('a', 40))
+            .ParseDate(1613333029)
+            .ParseAuthorEmail("user@example.com")
+            .ParseAuthorName("User")
+            .ParseSubject("feat(log): go to worktree")
+            .Build();
+        root.Branches.Add(
+            GitBranchName.Create("refs/heads/main", worktreePath: DirectoryPath.Create("C:/repo"))
+        );
+        root.Branches.Add(
+            GitBranchName.Create(
+                "refs/heads/feature",
+                worktreePath: DirectoryPath.Create("C:/repo-feature")
+            )
+        );
+        root.Branches.Add(GitBranchName.Create("refs/heads/no-worktree"));
+
+        IGitRepository repository = A.Fake<IGitRepository>();
+        _ = A.CallTo(() => repository.WorkingDirectory).Returns(DirectoryPath.Create(@"C:\repo"));
+
+        var actor = LogEntriesViewModel.CreateContext(
+            new List<GitHistoryEvent>([root]),
+            repository,
+            A.Fake<IGitRepositoryNotifier>(),
+            A.Fake<ISnackbarService>(),
+            LogRevisionViewMode.CurrentRevision
+        );
+
+        Assert.That(actor, Is.Not.Null);
+        Assert.That(actor!.HasWorktreeBranches, Is.True);
+        Assert.That(actor.WorktreeBranches.Select(b => b.Name), Is.EqualTo(["feature"]));
+        Assert.That(actor.HasBranchesWithWorktree, Is.True);
+        Assert.That(
+            actor.BranchesWithWorktree.Select(b => b.Name),
+            Is.EqualTo(["main", "feature"])
+        );
+    }
+
+    [Test]
+    public void CopyWorktreePathCommandShouldOnlyExecuteForBranchesWithWorktree()
+    {
+        var withWorktree = new BranchNameViewModel(
+            GitBranchName.Create(
+                "refs/heads/feature",
+                worktreePath: DirectoryPath.Create("C:/repo-feature")
+            ),
+            A.Fake<IGitRepository>(),
+            A.Fake<IGitRepositoryNotifier>(),
+            A.Fake<ISnackbarService>()
+        );
+        var withoutWorktree = new BranchNameViewModel(
+            GitBranchName.Create("refs/heads/no-worktree"),
+            A.Fake<IGitRepository>(),
+            A.Fake<IGitRepositoryNotifier>(),
+            A.Fake<ISnackbarService>()
+        );
+
+        Assert.That(withWorktree.CopyWorktreePathCommand.CanExecute(null), Is.True);
+        Assert.That(withoutWorktree.CopyWorktreePathCommand.CanExecute(null), Is.False);
+    }
+
+    [Test]
+    public void WorktreeBranchesShouldBeEmptyWhenOnlyCurrentWorktreeHasBranch()
+    {
+        GitHistoryEvent root = GitHistoryEvent
+            .Builder()
+            .ParseHash(new string('a', 40))
+            .ParseDate(1613333029)
+            .ParseAuthorEmail("user@example.com")
+            .ParseAuthorName("User")
+            .ParseSubject("feat(log): go to worktree")
+            .Build();
+        root.Branches.Add(
+            GitBranchName.Create("refs/heads/main", worktreePath: DirectoryPath.Create("C:/repo"))
+        );
+
+        IGitRepository repository = A.Fake<IGitRepository>();
+        _ = A.CallTo(() => repository.WorkingDirectory).Returns(DirectoryPath.Create(@"C:\repo"));
+
+        var actor = LogEntriesViewModel.CreateContext(
+            new List<GitHistoryEvent>([root]),
+            repository,
+            A.Fake<IGitRepositoryNotifier>(),
+            A.Fake<ISnackbarService>(),
+            LogRevisionViewMode.CurrentRevision
+        );
+
+        Assert.That(actor, Is.Not.Null);
+        Assert.That(actor!.HasWorktreeBranches, Is.False);
+        Assert.That(actor.WorktreeBranches, Is.Empty);
+        Assert.That(actor.BranchesWithWorktree.Select(b => b.Name), Is.EqualTo(["main"]));
+    }
 }
