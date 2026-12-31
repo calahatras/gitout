@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using FakeItEasy;
 using GitOut.Features.Git.Stage;
+using GitOut.Features.Git.Worktree;
 using GitOut.Features.IO;
 using GitOut.Features.Material.Snackbar;
 using GitOut.Features.Navigation;
@@ -170,5 +171,49 @@ public class GitLogViewModelTest
         // Assert
         _ = A.CallTo(() => snackbarService.ShowAsync(A<ISnackBuilder>._))
             .MustHaveHappenedOnceExactly();
+    }
+
+    [Test]
+    public void IsWorktreesVisible_ShouldListWorktreesNewestFirst_WithUnknownDatesLast()
+    {
+        IOptionsMonitor<GitLogOptions> logOptions = A.Fake<IOptionsMonitor<GitLogOptions>>();
+        _ = A.CallTo(() => worktreeOptions.CurrentValue).Returns(new WorktreeOptions());
+        var viewModel = new GitLogViewModel(
+            navigationService,
+            titleService,
+            watchProvider,
+            repositoryFactory,
+            snackbarService,
+            stagingOptions,
+            updateStageOptions,
+            logOptions,
+            worktreeOptions
+        );
+
+        GitObjectId hash = GitCommitId.FromHash(new string('a', 40));
+        GitWorktree[] worktrees =
+        [
+            CreateWorktree("main", new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero)),
+            CreateWorktree("missing", null),
+            CreateWorktree("newest", new DateTimeOffset(2026, 3, 1, 0, 0, 0, TimeSpan.Zero)),
+            CreateWorktree("middle", new DateTimeOffset(2025, 6, 1, 0, 0, 0, TimeSpan.Zero)),
+        ];
+        _ = A.CallTo(() => repository.WorktreeListAsync()).Returns(worktrees.ToAsyncEnumerable());
+
+        viewModel.IsWorktreesVisible = true;
+
+        string[] names = viewModel
+            .ActiveWorktrees.Cast<GitWorktreeViewModel>()
+            .Select(w => w.Model.Branch.Name)
+            .ToArray();
+        Assert.That(names, Is.EqualTo(new[] { "newest", "middle", "main", "missing" }));
+
+        GitWorktree CreateWorktree(string name, DateTimeOffset? created) =>
+            new(
+                DirectoryPath.Create($"c:\\worktrees\\{name}"),
+                hash,
+                GitBranchName.CreateLocal(name),
+                created
+            );
     }
 }

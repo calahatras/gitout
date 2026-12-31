@@ -735,11 +735,7 @@ public sealed class LocalGitRepository : IGitRepository
             {
                 if (path is not null && hash is not null)
                 {
-                    yield return new GitWorktree(
-                        DirectoryPath.Create(path),
-                        hash,
-                        branch ?? GitBranchName.CreateLocal("HEAD")
-                    );
+                    yield return CreateWorktree(path, hash, branch);
                 }
                 path = null;
                 hash = null;
@@ -767,10 +763,17 @@ public sealed class LocalGitRepository : IGitRepository
 
         if (path is not null && hash is not null)
         {
-            yield return new GitWorktree(
-                DirectoryPath.Create(path),
+            yield return CreateWorktree(path, hash, branch);
+        }
+
+        static GitWorktree CreateWorktree(string path, GitObjectId hash, GitBranchName? branch)
+        {
+            var directory = DirectoryPath.Create(path);
+            return new GitWorktree(
+                directory,
                 hash,
-                branch ?? GitBranchName.CreateLocal("HEAD")
+                branch ?? GitBranchName.CreateLocal("HEAD"),
+                GitWorktree.ReadCreatedDate(directory)
             );
         }
     }

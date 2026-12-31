@@ -729,6 +729,7 @@
                               <Grid.RowDefinitions>
                                 <RowDefinition Height="24" />
                                 <RowDefinition Height="12" />
+                                <RowDefinition Height="12" />
                               </Grid.RowDefinitions>
                               <TextBlock
                                 Grid.Row="0"
@@ -738,6 +739,13 @@
                               />
                               <TextBlock
                                 Grid.Row="1"
+                                Text="{Binding Model.Created, Mode=OneWay, StringFormat={}{0:g}, Converter={StaticResource UtcToLocalTimeConverter}}"
+                                ToolTip="{Binding Model.Created, Mode=OneWay, StringFormat={}{0:F}, Converter={StaticResource UtcToLocalTimeConverter}}"
+                                Style="{StaticResource HintTextStyle}"
+                                VerticalAlignment="Center"
+                              />
+                              <TextBlock
+                                Grid.Row="2"
                                 Text="{Binding Model.Path, Converter={StaticResource FileNameConverter}}"
                                 Style="{StaticResource HintTextStyle}"
                                 VerticalAlignment="Center"
