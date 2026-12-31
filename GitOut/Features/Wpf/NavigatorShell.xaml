@@ -9,6 +9,7 @@
   xmlns:wpfcommands="clr-namespace:GitOut.Features.Wpf.Commands"
   xmlns:zoom="clr-namespace:GitOut.Features.Wpf.Zoom"
   xmlns:input="clr-namespace:GitOut.Features.Input"
+  xmlns:palette="clr-namespace:GitOut.Features.Palette"
   mc:Ignorable="d"
   x:Name="window"
   Title="{Binding Title, TargetNullValue='git out'}"
@@ -29,12 +30,34 @@
   d:DataContext="{d:DesignInstance Type={x:Type local:NavigatorShellViewModel}}"
 >
   <Window.InputBindings>
-    <KeyBinding Key="P" Modifiers="Ctrl" Command="{Binding OpenSettingsCommand}" />
-    <KeyBinding Key="Left" Modifiers="Alt" Command="{x:Static wpfcommands:Navigate.Back}" />
+    <KeyBinding
+      Key="K"
+      Modifiers="Ctrl"
+      Command="{Binding OpenPaletteCommand}"
+      CommandParameter="{Binding RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
+      input:KeyboardShortcutsBehavior.Description="Command palette"
+      input:KeyboardShortcutsBehavior.Category="Global"
+    />
+    <KeyBinding
+      Key="P"
+      Modifiers="Ctrl"
+      Command="{Binding OpenSettingsCommand}"
+      input:KeyboardShortcutsBehavior.Description="Open Settings"
+      input:KeyboardShortcutsBehavior.Category="Global"
+    />
+    <KeyBinding
+      Key="Left"
+      Modifiers="Alt"
+      Command="{x:Static wpfcommands:Navigate.Back}"
+      input:KeyboardShortcutsBehavior.Description="Navigate Back"
+      input:KeyboardShortcutsBehavior.Category="Global"
+    />
     <KeyBinding
       Key="F11"
       Command="{Binding ToggleFullScreenCommand}"
       CommandParameter="{Binding RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
+      input:KeyboardShortcutsBehavior.Description="Toggle Full Screen"
+      input:KeyboardShortcutsBehavior.Category="Global"
     />
   </Window.InputBindings>
   <Window.Resources>
@@ -167,5 +190,7 @@
         />
       </Grid>
     </DockPanel>
+    <!-- Last child, so the palette and its click-outside layer cover the page and status bar. -->
+    <palette:CommandPalette DataContext="{Binding Palette}" />
   </Grid>
 </Window>

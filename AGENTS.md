@@ -27,6 +27,7 @@ Feature folders (under `GitOut\\Features`):
 - Native - P/Invoke bindings and small native interop helpers (if the app needs OS-level hooks, native dialogs, or platform-specific features).
 - Navigation - Navigation services and view management (view models, navigation stacks, and helpers for switching views within the WPF shell).
 - Options - Option models and helpers for user-editable options; preference storage and validation helpers.
+- Palette - The command palette (Ctrl+K): a popover in `NavigatorShell` that searches pages, repositories and commands. Rows come from `IPaletteItemProvider`s registered in `AddPaletteFeature`.
 - Settings - App settings wrappers, persistence adapters (load/save settings), and strongly-typed settings models.
 - Storage - Persistence-related helpers (local storage adapters, simple data stores, serialization helpers for saving user/state data).
 - Text - Text utilities, formatting helpers, syntax helpers, and any text-processing utilities used by the UI.
@@ -37,6 +38,14 @@ Other project folders and files:
 - GitOut\\Wpf - WPF-specific controls, custom user controls and control libraries used by the main app UI.
 - GitOutTest - Unit and integration tests for the `GitOut` project. Contains test project files and test assets.
 - GitProperties - A small source generator / tool that emits the repository information (for example the current git commit hash) into generated code so the application can display version info at runtime.
+
+## Keyboard shortcuts and the command palette
+
+- Describe a `KeyBinding` with `input:KeyboardShortcutsBehavior.Description` (and `Category`) to show it in the `?` overlay. The shell window's described bindings are the "Global" section; only the zoom gestures are listed by hand in `KeyboardShortcutCommands.ZoomShortcuts`.
+- `KeyBindingCollector` finds key bindings for both the overlay and the command palette. Collect from a loaded element: `KeyBinding.Command` is still `null` before data binding has run.
+- Key labels (`KeyGestureLabels`) and badge sizes and brushes (`KeyGestureBadgeMetrics`, `KeyGestureBadges.xaml`) are shared, so the overlay, the palette and the key recorder show a shortcut the same way.
+- To list a view model command in the command palette, mark its `ICommand` property with `[PaletteCommand("Title", Keywords = "...")]`. The palette reads the shell view model and the current page's view model when it opens, lists commands whose `CanExecute` is true, and shows the shortcut of the `KeyBinding` bound to the same command instance. It runs the command with that binding's `CommandParameter`, or `null`, so only annotate commands that need no selection. Mark commands that discard work with `Effect = CommandEffect.Destructive` (hidden for now). Use `Kind = PaletteItemKind.Page` for a command that opens a page.
+- A page view model that shows one repository implements `IRepositoryContext`, so the palette can offer that repository's Log and Stage pages.
 
 ## Commit messages
 

@@ -14,6 +14,7 @@ using GitOut.Features.Logging;
 using GitOut.Features.Material.Snackbar;
 using GitOut.Features.Navigation;
 using GitOut.Features.Options;
+using GitOut.Features.Palette;
 using GitOut.Features.Settings;
 using GitOut.Features.Storage;
 using GitOut.Features.Text;
@@ -112,6 +113,7 @@ public partial class App : Application
 
         services.AddSettingsFeature();
         services.AddGitFeature();
+        _ = services.AddPaletteFeature();
         _ = services.AddTextPromptFeature();
         services.AddThemeFeature();
 

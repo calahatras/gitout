@@ -12,6 +12,7 @@ using GitOut.Features.Git.Storage;
 using GitOut.Features.IO;
 using GitOut.Features.Material.Snackbar;
 using GitOut.Features.Navigation;
+using GitOut.Features.Palette;
 using GitOut.Features.Wpf;
 using Microsoft.Win32;
 using DataObject = System.Windows.DataObject;
@@ -159,6 +160,8 @@ public class RepositoryListViewModel : INavigationListener, INotifyPropertyChang
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public ICommand NavigateToLogCommand { get; }
+
+    [PaletteCommand("Add repository", Keywords = "open folder workspace")]
     public ICommand AddRepositoryCommand { get; }
     public ICommand RemoveRepositoryCommand { get; }
     public ICommand ClearCommand { get; }

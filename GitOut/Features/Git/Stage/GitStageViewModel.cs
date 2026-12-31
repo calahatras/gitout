@@ -21,6 +21,7 @@ using GitOut.Features.IO;
 using GitOut.Features.Material.Snackbar;
 using GitOut.Features.Native.Shell32;
 using GitOut.Features.Navigation;
+using GitOut.Features.Palette;
 using GitOut.Features.Text;
 using GitOut.Features.Wpf;
 using Microsoft.Extensions.Options;
@@ -31,6 +32,7 @@ public class GitStageViewModel
     : INotifyPropertyChanged,
         INavigationListener,
         INavigationFallback,
+        IRepositoryContext,
         IDisposable
 {
     private readonly ISnackbarService snack;
@@ -65,9 +67,9 @@ public class GitStageViewModel
     )
     {
 #pragma warning disable CA2208 // Instantiate argument exceptions correctly
-        GitStagePageOptions options =
-            navigation.GetOptions<GitStagePageOptions>(typeof(GitStagePage).FullName!)
-            ?? throw new ArgumentNullException(nameof(options), "Options may not be null");
+        GitStagePageOptions options = navigation.GetOptions<GitStagePageOptions>(
+            typeof(GitStagePage).FullName!
+        ) ?? throw new ArgumentNullException(nameof(options), "Options may not be null");
 #pragma warning restore CA2208 // Instantiate argument exceptions correctly
         this.snack = snack;
         this.stagingOptions = stagingOptions;
@@ -118,17 +120,14 @@ public class GitStageViewModel
             list.SelectedIndex = Math.Clamp(list.SelectedIndex + 1, 0, list.Items.Count)
         );
 
-        StashIndexCommand = new AsyncCallbackCommand(
-            StashIndexAsync,
-            () => !AmendLastCommit && indexFiles.Count > 0 && !CheckoutBranchBeforeCommit
+        StashIndexCommand = new AsyncCallbackCommand(StashIndexAsync, () =>
+            !AmendLastCommit && indexFiles.Count > 0 && !CheckoutBranchBeforeCommit
         );
 
-        CommitCommand = new AsyncCallbackCommand(
-            CommitChangesAsync,
-            () =>
-                !string.IsNullOrEmpty(CommitMessage)
-                && (indexFiles.Count > 0 || AmendLastCommit)
-                && (!CheckoutBranchBeforeCommit || GitBranchName.IsValid(NewBranchName))
+        CommitCommand = new AsyncCallbackCommand(CommitChangesAsync, () =>
+            !string.IsNullOrEmpty(CommitMessage)
+            && (indexFiles.Count > 0 || AmendLastCommit)
+            && (!CheckoutBranchBeforeCommit || GitBranchName.IsValid(NewBranchName))
         );
         StageFileCommand = new AsyncCallbackCommand<StatusChangeViewModel>(StageFileAsync);
         StageWorkspaceFilesCommand = new AsyncCallbackCommand(StageWorkspaceFilesAsync);
@@ -153,13 +152,11 @@ public class GitStageViewModel
             CanModifySelection
         );
         UndoPatchCommand = new AsyncCallbackCommand(UndoPatchAsync, () => undoPatch is not null);
-        AddAllCommand = new AsyncCallbackCommand(
-            StageAllFilesAsync,
-            () => workspaceFiles.Count > 0
+        AddAllCommand = new AsyncCallbackCommand(StageAllFilesAsync, () =>
+            workspaceFiles.Count > 0
         );
-        StageUpdatedCommand = new AsyncCallbackCommand(
-            StageUpdatedFilesAsync,
-            () => workspaceFiles.Count > 0 && indexFiles.Count > 0
+        StageUpdatedCommand = new AsyncCallbackCommand(StageUpdatedFilesAsync, () =>
+            workspaceFiles.Count > 0 && indexFiles.Count > 0
         );
         IntentToAddFileCommand = new AsyncCallbackCommand<StatusChangeViewModel>(
             IntentToAddFileAsync,
@@ -169,15 +166,11 @@ public class GitStageViewModel
         ResetHeadCommand = new AsyncCallbackCommand(ResetAllFilesAsync, () => indexFiles.Count > 0);
 
         CancelEditTextCommand = new CallbackCommand(() => EditHunk = null);
-        PatchEditTextCommand = new AsyncCallbackCommand(
-            PatchEditSelectionAsync,
-            () => EditHunk is not null
+        PatchEditTextCommand = new AsyncCallbackCommand(PatchEditSelectionAsync, () =>
+            EditHunk is not null
         );
-        DiffSelectedFilesCommand = new AsyncCallbackCommand(
-            DiffSelectedFilesAsync,
-            () =>
-                workspaceFiles.Count(x => x.IsSelected) == 2
-                || indexFiles.Count(x => x.IsSelected) == 2
+        DiffSelectedFilesCommand = new AsyncCallbackCommand(DiffSelectedFilesAsync, () =>
+            workspaceFiles.Count(x => x.IsSelected) == 2 || indexFiles.Count(x => x.IsSelected) == 2
         );
         DecreaseContextLinesCommand = new CallbackCommand(() =>
             ContextLines = Math.Max(0, ContextLines - 1)
@@ -446,33 +439,55 @@ public class GitStageViewModel
         set => SetProperty(ref field, value);
     }
 
+    [PaletteCommand("Refresh status", Keywords = "reload")]
     public ICommand RefreshStatusCommand { get; }
+
+    [PaletteCommand("Focus commit message", Keywords = "message")]
     public ICommand SetFocusCommand { get; }
     public ICommand MovePreviousCommand { get; }
     public ICommand MoveNextCommand { get; }
 
+    [PaletteCommand("Stage all files", Keywords = "add index")]
     public ICommand AddAllCommand { get; }
+
+    [PaletteCommand("Stage updated files", Keywords = "add modified index")]
     public ICommand StageUpdatedCommand { get; }
     public ICommand IntentToAddFileCommand { get; }
     public ICommand IntentToAddCommand { get; }
     public ICommand StageFileCommand { get; }
     public ICommand StageWorkspaceFilesCommand { get; }
     public ICommand ResetWorkspaceFileCommand { get; }
+
+    [PaletteCommand("Discard changes", Effect = CommandEffect.Destructive)]
     public ICommand ResetWorkspaceFilesCommand { get; }
     public ICommand ResetIndexFileCommand { get; }
+
+    [PaletteCommand("Unstage files", Effect = CommandEffect.Destructive)]
     public ICommand ResetIndexFilesCommand { get; }
     public ICommand ResetSelectedTextCommand { get; }
     public ICommand StageSelectedTextCommand { get; }
     public ICommand EditSelectedTextCommand { get; }
     public ICommand UndoPatchCommand { get; }
+
+    [PaletteCommand("Reset head", Effect = CommandEffect.Destructive)]
     public ICommand ResetHeadCommand { get; }
+
+    [PaletteCommand("Stash index", Keywords = "save staged")]
     public ICommand StashIndexCommand { get; }
+
+    [PaletteCommand("Commit", Keywords = "save")]
     public ICommand CommitCommand { get; }
     public ICommand CancelEditTextCommand { get; }
     public ICommand PatchEditTextCommand { get; }
     public ICommand DiffSelectedFilesCommand { get; }
+
+    [PaletteCommand("Decrease context lines", Keywords = "diff less")]
     public ICommand DecreaseContextLinesCommand { get; }
+
+    [PaletteCommand("Increase context lines", Keywords = "diff more")]
     public ICommand IncreaseContextLinesCommand { get; }
+
+    [PaletteCommand("Cancel loading", Keywords = "stop")]
     public ICommand CancelLoadCommand { get; }
 
     public string FallbackPageName => typeof(GitLogPage).FullName!;
@@ -1139,9 +1154,8 @@ public class GitStageViewModel
                 int index;
                 lock (workspaceFilesLock)
                 {
-                    index = FindSortedIndex(
-                        workspaceFiles,
-                        item => selectedChange.Path.CompareTo(item.Path)
+                    index = FindSortedIndex(workspaceFiles, item =>
+                        selectedChange.Path.CompareTo(item.Path)
                     );
                 }
                 if (
@@ -1333,9 +1347,8 @@ public class GitStageViewModel
             }
             return;
         }
-        int index = FindSortedIndex(
-            workspaceFiles,
-            item => change.Path.ToString().CompareTo(item.Path.ToString())
+        int index = FindSortedIndex(workspaceFiles, item =>
+            change.Path.ToString().CompareTo(item.Path.ToString())
         );
         if (index >= workspaceFiles.Count)
         {
@@ -1374,9 +1387,8 @@ public class GitStageViewModel
             }
             return;
         }
-        int index = FindSortedIndex(
-            indexFiles,
-            item => change.Path.ToString().CompareTo(item.Path.ToString())
+        int index = FindSortedIndex(indexFiles, item =>
+            change.Path.ToString().CompareTo(item.Path.ToString())
         );
         if (index >= indexFiles.Count)
         {
