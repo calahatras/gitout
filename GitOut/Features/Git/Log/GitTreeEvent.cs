@@ -25,7 +25,15 @@ public class GitTreeEvent : INotifyPropertyChanged
     private int commitIndex = -1;
     private int colorIndex;
 
-    public GitTreeEvent(GitHistoryEvent historyEvent) => Event = historyEvent;
+    public GitTreeEvent(GitHistoryEvent historyEvent)
+        : this(historyEvent, null, false) { }
+
+    public GitTreeEvent(GitHistoryEvent historyEvent, BranchFold? fold, bool isFolded)
+    {
+        Event = historyEvent;
+        Fold = fold;
+        IsFolded = fold is not null && isFolded;
+    }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -56,6 +64,26 @@ public class GitTreeEvent : INotifyPropertyChanged
 
     public int StashIndex => Event is GitStash stash ? stash.StashIndex : -1;
 
+    public BranchFold? Fold { get; }
+
+    public bool CanFold => Fold is not null;
+
+    public bool IsFolded { get; }
+
+    public int FoldedCount => Fold?.Commits.Count ?? 0;
+
+    public string FoldDescription =>
+        (IsFolded, FoldedCount) switch
+        {
+            (_, 0) => string.Empty,
+            (true, 1) => "Unfold 1 hidden commit",
+            (true, int count) => $"Unfold {count} hidden commits",
+            (false, 1) => "Fold 1 commit into this commit",
+            (false, int count) => $"Fold {count} commits into this commit",
+        };
+
+    public GitHistoryEvent? VisibleParent => IsFolded ? Fold!.Base : Event.Parent;
+
     public IEnumerable<TreeBuildingLeaf> Process(IEnumerable<TreeBuildingLeaf> leafs) =>
         ProcessBottom(ProcessTop(leafs));
 
@@ -75,17 +103,18 @@ public class GitTreeEvent : INotifyPropertyChanged
         int to = 0;
         var bottomLeafs = new List<TreeBuildingLeaf>();
         bool processedCommit = false;
+        GitHistoryEvent? parent = VisibleParent;
         foreach (TreeBuildingLeaf leaf in leafs)
         {
             if (from == commitIndex)
             {
                 processedCommit = true;
                 colorIndex = colors.FindIndex(ac => ac.Color == leaf.Current.Color);
-                if (Event.Parent is not null)
+                if (parent is not null)
                 {
                     leaf.Current.AttachBottom(new Line(from, to++), EventLineType());
                     bottomLeafs.Add(
-                        TreeBuildingLeaf.WithParent(Event.Parent, leaf.Current, EventLineType())
+                        TreeBuildingLeaf.WithParent(parent, leaf.Current, EventLineType())
                     );
                     if (Event.MergedParent is not null)
                     {
@@ -123,9 +152,9 @@ public class GitTreeEvent : INotifyPropertyChanged
             colorIndex = colors.FindIndex(ac => ac.Color == color);
 
             nodes.Add(node);
-            if (Event.Parent is not null)
+            if (parent is not null)
             {
-                bottomLeafs.Add(TreeBuildingLeaf.WithParent(Event.Parent, node, EventLineType()));
+                bottomLeafs.Add(TreeBuildingLeaf.WithParent(parent, node, EventLineType()));
                 if (Event.MergedParent is not null)
                 {
                     var mergedNode = GitTreeNode.WithBottomLine(

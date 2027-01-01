@@ -220,6 +220,43 @@
       <Setter Property="TextElement.FontSize" Value="11" />
       <Setter Property="TextElement.Foreground" Value="{DynamicResource MaterialGray300}" />
     </Style>
+    <Style x:Key="BranchFoldButtonStyle" TargetType="{x:Type Button}">
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="Margin" Value="0 0 4 0" />
+      <Setter Property="Padding" Value="2 0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource MaterialGray300}" />
+      <Setter Property="ToolTip" Value="{Binding FoldDescription}" />
+      <Setter Property="AutomationProperties.Name" Value="{Binding FoldDescription}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type Button}">
+            <Border
+              Background="{TemplateBinding Background}"
+              BorderBrush="{TemplateBinding BorderBrush}"
+              BorderThickness="1"
+              CornerRadius="4"
+              Padding="{TemplateBinding Padding}"
+            >
+              <ContentPresenter VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="#33FFFFFF" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding IsFolded}" Value="True">
+          <Setter Property="BorderBrush" Value="{Binding CommitBrush}" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
     <Style x:Key="GitLogListStyle" TargetType="{x:Type ListView}">
       <Setter Property="Background" Value="{DynamicResource MaterialBackgroundBackground}" />
       <Setter Property="BorderBrush" Value="{DynamicResource MaterialBackgroundBackground}" />
@@ -1121,64 +1158,101 @@
                       </Style.Triggers>
                     </Style>
                   </Grid.Style>
-                  <ItemsControl
-                    Grid.Column="0"
-                    VerticalAlignment="Center"
-                    ItemsSource="{Binding Event.Branches}"
-                  >
-                    <ItemsControl.ItemsPanel>
-                      <ItemsPanelTemplate>
-                        <StackPanel Orientation="Horizontal" />
-                      </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate>
-                        <Border
-                          Style="{StaticResource BranchStyle}"
-                          BorderBrush="{Binding DataContext.CommitBrush, RelativeSource={RelativeSource AncestorType=Grid}}"
-                        >
-                          <StackPanel Orientation="Horizontal">
-                            <Canvas Grid.Column="1" Width="24" Height="24" Margin="0 0 4 0">
-                              <Canvas.Style>
-                                <Style TargetType="{x:Type Canvas}">
-                                  <Style.Triggers>
-                                    <DataTrigger
-                                      Binding="{Binding DataContext.StashIndex, ElementName=outerGrid}"
-                                      Value="-1"
-                                    >
-                                      <Setter Property="Visibility" Value="Collapsed" />
-                                    </DataTrigger>
-                                  </Style.Triggers>
-                                </Style>
-                              </Canvas.Style>
-                              <Canvas.LayoutTransform>
-                                <ScaleTransform ScaleX=".6" ScaleY=".6" />
-                              </Canvas.LayoutTransform>
-                              <Path
-                                Fill="{DynamicResource MaterialForegroundBase}"
-                                Data="{StaticResource Inbox}"
-                              />
-                            </Canvas>
-                            <TextBlock Text="{Binding Name}" />
-                            <Canvas
-                              Width="24"
-                              Height="24"
-                              Margin="4 0 0 0"
-                              Visibility="{Binding HasWorktree, Converter={StaticResource BooleanToVisibilityConverter}}"
-                            >
-                              <Canvas.LayoutTransform>
-                                <ScaleTransform ScaleX=".5" ScaleY=".5" />
-                              </Canvas.LayoutTransform>
-                              <Path
-                                Fill="{DynamicResource MaterialForegroundBase}"
-                                Data="{StaticResource Forest}"
-                              />
-                            </Canvas>
-                          </StackPanel>
-                        </Border>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
+                  <StackPanel Grid.Column="0" Orientation="Horizontal">
+                    <ItemsControl VerticalAlignment="Center" ItemsSource="{Binding Event.Branches}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <Border
+                            Style="{StaticResource BranchStyle}"
+                            BorderBrush="{Binding DataContext.CommitBrush, RelativeSource={RelativeSource AncestorType=Grid}}"
+                          >
+                            <StackPanel Orientation="Horizontal">
+                              <Canvas Grid.Column="1" Width="24" Height="24" Margin="0 0 4 0">
+                                <Canvas.Style>
+                                  <Style TargetType="{x:Type Canvas}">
+                                    <Style.Triggers>
+                                      <DataTrigger
+                                        Binding="{Binding DataContext.StashIndex, ElementName=outerGrid}"
+                                        Value="-1"
+                                      >
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                      </DataTrigger>
+                                    </Style.Triggers>
+                                  </Style>
+                                </Canvas.Style>
+                                <Canvas.LayoutTransform>
+                                  <ScaleTransform ScaleX=".6" ScaleY=".6" />
+                                </Canvas.LayoutTransform>
+                                <Path
+                                  Fill="{DynamicResource MaterialForegroundBase}"
+                                  Data="{StaticResource Inbox}"
+                                />
+                              </Canvas>
+                              <TextBlock Text="{Binding Name}" />
+                              <Canvas
+                                Width="24"
+                                Height="24"
+                                Margin="4 0 0 0"
+                                Visibility="{Binding HasWorktree, Converter={StaticResource BooleanToVisibilityConverter}}"
+                              >
+                                <Canvas.LayoutTransform>
+                                  <ScaleTransform ScaleX=".5" ScaleY=".5" />
+                                </Canvas.LayoutTransform>
+                                <Path
+                                  Fill="{DynamicResource MaterialForegroundBase}"
+                                  Data="{StaticResource Forest}"
+                                />
+                              </Canvas>
+                            </StackPanel>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Button
+                      Style="{StaticResource BranchFoldButtonStyle}"
+                      Visibility="{Binding CanFold, Converter={StaticResource BooleanToVisibilityConverter}}"
+                      Command="{Binding DataContext.ToggleBranchFoldCommand, RelativeSource={RelativeSource AncestorType={x:Type local:GitLogPage}}}"
+                      CommandParameter="{Binding}"
+                    >
+                      <StackPanel Orientation="Horizontal">
+                        <Canvas Width="24" Height="24">
+                          <Canvas.LayoutTransform>
+                            <ScaleTransform ScaleX=".6" ScaleY=".6" />
+                          </Canvas.LayoutTransform>
+                          <Path Fill="{DynamicResource MaterialForegroundBase}">
+                            <Path.Style>
+                              <Style TargetType="{x:Type Path}">
+                                <Setter
+                                  Property="Data"
+                                  Value="{StaticResource UnfoldLessHorizontal}"
+                                />
+                                <Style.Triggers>
+                                  <DataTrigger Binding="{Binding IsFolded}" Value="True">
+                                    <Setter
+                                      Property="Data"
+                                      Value="{StaticResource UnfoldMoreHorizontal}"
+                                    />
+                                  </DataTrigger>
+                                </Style.Triggers>
+                              </Style>
+                            </Path.Style>
+                          </Path>
+                        </Canvas>
+                        <TextBlock
+                          Margin="2 0 2 0"
+                          VerticalAlignment="Center"
+                          FontSize="11"
+                          Text="{Binding FoldedCount, StringFormat={}+{0}}"
+                          Visibility="{Binding IsFolded, Converter={StaticResource BooleanToVisibilityConverter}}"
+                        />
+                      </StackPanel>
+                    </Button>
+                  </StackPanel>
                   <TextBlock
                     Grid.Column="1"
                     Text="{Binding Event.Subject, Mode=OneWay}"
