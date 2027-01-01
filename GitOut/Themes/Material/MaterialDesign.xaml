@@ -1771,13 +1771,7 @@
                     </ColorAnimationUsingKeyFrames>
                     <ColorAnimationUsingKeyFrames
                       Storyboard.TargetName="Border"
-                      Storyboard.TargetProperty="(Shape.Stroke).(GradientBrush.GradientStops)[1].(GradientStop.Color)"
-                    >
-                      <EasingColorKeyFrame KeyTime="0" Value="#40000000" />
-                    </ColorAnimationUsingKeyFrames>
-                    <ColorAnimationUsingKeyFrames
-                      Storyboard.TargetName="Border"
-                      Storyboard.TargetProperty="(Shape.Stroke).(GradientBrush.GradientStops)[0].(GradientStop.Color)"
+                      Storyboard.TargetProperty="(Shape.Stroke).(SolidColorBrush.Color)"
                     >
                       <EasingColorKeyFrame KeyTime="0" Value="#40000000" />
                     </ColorAnimationUsingKeyFrames>
@@ -1893,13 +1887,7 @@
                     </ColorAnimationUsingKeyFrames>
                     <ColorAnimationUsingKeyFrames
                       Storyboard.TargetName="Border"
-                      Storyboard.TargetProperty="(Shape.Stroke).(GradientBrush.GradientStops)[1].(GradientStop.Color)"
-                    >
-                      <EasingColorKeyFrame KeyTime="0" Value="#40000000" />
-                    </ColorAnimationUsingKeyFrames>
-                    <ColorAnimationUsingKeyFrames
-                      Storyboard.TargetName="Border"
-                      Storyboard.TargetProperty="(Shape.Stroke).(GradientBrush.GradientStops)[0].(GradientStop.Color)"
+                      Storyboard.TargetProperty="(Shape.Stroke).(SolidColorBrush.Color)"
                     >
                       <EasingColorKeyFrame KeyTime="0" Value="#40000000" />
                     </ColorAnimationUsingKeyFrames>

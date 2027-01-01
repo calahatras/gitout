@@ -65,9 +65,9 @@ public class GitStageViewModel
     )
     {
 #pragma warning disable CA2208 // Instantiate argument exceptions correctly
-        GitStagePageOptions options =
-            navigation.GetOptions<GitStagePageOptions>(typeof(GitStagePage).FullName!)
-            ?? throw new ArgumentNullException(nameof(options), "Options may not be null");
+        GitStagePageOptions options = navigation.GetOptions<GitStagePageOptions>(
+            typeof(GitStagePage).FullName!
+        ) ?? throw new ArgumentNullException(nameof(options), "Options may not be null");
 #pragma warning restore CA2208 // Instantiate argument exceptions correctly
         this.snack = snack;
         this.stagingOptions = stagingOptions;
@@ -118,17 +118,18 @@ public class GitStageViewModel
             list.SelectedIndex = Math.Clamp(list.SelectedIndex + 1, 0, list.Items.Count)
         );
 
-        StashIndexCommand = new AsyncCallbackCommand(
-            StashIndexAsync,
-            () => !AmendLastCommit && indexFiles.Count > 0 && !CheckoutBranchBeforeCommit
+        StashIndexCommand = new AsyncCallbackCommand(StashIndexAsync, () =>
+            !AmendLastCommit && indexFiles.Count > 0 && !CheckoutBranchBeforeCommit
         );
 
-        CommitCommand = new AsyncCallbackCommand(
-            CommitChangesAsync,
-            () =>
-                !string.IsNullOrEmpty(CommitMessage)
-                && (indexFiles.Count > 0 || AmendLastCommit)
-                && (!CheckoutBranchBeforeCommit || GitBranchName.IsValid(NewBranchName))
+        CommitCommand = new AsyncCallbackCommand(CommitChangesAsync, () =>
+            !IsRebaseInProgress
+            && !string.IsNullOrEmpty(CommitMessage)
+            && (indexFiles.Count > 0 || AmendLastCommit)
+            && (!CheckoutBranchBeforeCommit || GitBranchName.IsValid(NewBranchName))
+        );
+        RebaseContinueCommand = new AsyncCallbackCommand(RebaseContinueAsync, () =>
+            CanContinueRebase
         );
         StageFileCommand = new AsyncCallbackCommand<StatusChangeViewModel>(StageFileAsync);
         StageWorkspaceFilesCommand = new AsyncCallbackCommand(StageWorkspaceFilesAsync);
@@ -153,13 +154,11 @@ public class GitStageViewModel
             CanModifySelection
         );
         UndoPatchCommand = new AsyncCallbackCommand(UndoPatchAsync, () => undoPatch is not null);
-        AddAllCommand = new AsyncCallbackCommand(
-            StageAllFilesAsync,
-            () => workspaceFiles.Count > 0
+        AddAllCommand = new AsyncCallbackCommand(StageAllFilesAsync, () =>
+            workspaceFiles.Count > 0
         );
-        StageUpdatedCommand = new AsyncCallbackCommand(
-            StageUpdatedFilesAsync,
-            () => workspaceFiles.Count > 0 && indexFiles.Count > 0
+        StageUpdatedCommand = new AsyncCallbackCommand(StageUpdatedFilesAsync, () =>
+            workspaceFiles.Count > 0 && indexFiles.Count > 0
         );
         IntentToAddFileCommand = new AsyncCallbackCommand<StatusChangeViewModel>(
             IntentToAddFileAsync,
@@ -169,15 +168,11 @@ public class GitStageViewModel
         ResetHeadCommand = new AsyncCallbackCommand(ResetAllFilesAsync, () => indexFiles.Count > 0);
 
         CancelEditTextCommand = new CallbackCommand(() => EditHunk = null);
-        PatchEditTextCommand = new AsyncCallbackCommand(
-            PatchEditSelectionAsync,
-            () => EditHunk is not null
+        PatchEditTextCommand = new AsyncCallbackCommand(PatchEditSelectionAsync, () =>
+            EditHunk is not null
         );
-        DiffSelectedFilesCommand = new AsyncCallbackCommand(
-            DiffSelectedFilesAsync,
-            () =>
-                workspaceFiles.Count(x => x.IsSelected) == 2
-                || indexFiles.Count(x => x.IsSelected) == 2
+        DiffSelectedFilesCommand = new AsyncCallbackCommand(DiffSelectedFilesAsync, () =>
+            workspaceFiles.Count(x => x.IsSelected) == 2 || indexFiles.Count(x => x.IsSelected) == 2
         );
         DecreaseContextLinesCommand = new CallbackCommand(() =>
             ContextLines = Math.Max(0, ContextLines - 1)
@@ -279,6 +274,28 @@ public class GitStageViewModel
     {
         get;
         set => SetProperty(ref field, value);
+    }
+
+    public bool IsRebaseInProgress
+    {
+        get;
+        private set => SetProperty(ref field, value);
+    }
+
+    public bool CanContinueRebase
+    {
+        get
+        {
+            if (!IsRebaseInProgress)
+            {
+                return false;
+            }
+            lock (workspaceFilesLock)
+            {
+                // Conflicted files are always in the workspace list, and git allows untracked files
+                return workspaceFiles.All(file => file.Model.Type == GitStatusChangeType.Untracked);
+            }
+        }
     }
 
     public string CommitMessage
@@ -468,6 +485,7 @@ public class GitStageViewModel
     public ICommand ResetHeadCommand { get; }
     public ICommand StashIndexCommand { get; }
     public ICommand CommitCommand { get; }
+    public ICommand RebaseContinueCommand { get; }
     public ICommand CancelEditTextCommand { get; }
     public ICommand PatchEditTextCommand { get; }
     public ICommand DiffSelectedFilesCommand { get; }
@@ -510,7 +528,7 @@ public class GitStageViewModel
                     }
                     if (hasChanges)
                     {
-                        ParseStatus(await Repository.StatusAsync());
+                        await RefreshStatusAsync();
                     }
 
                     if (
@@ -605,11 +623,21 @@ public class GitStageViewModel
 
     private async Task GetRepositoryStatusAsync()
     {
-        ParseStatus(await Repository.StatusAsync());
+        await RefreshStatusAsync();
         if (selectedChange is null || selectedChange.Location == StatusChangeLocation.Workspace)
         {
             await ExecuteCurrentDiffAsync();
         }
+    }
+
+    private async Task RefreshStatusAsync()
+    {
+        ParseStatus(await Repository.StatusAsync());
+        IsRebaseInProgress = await Repository.IsRebaseInProgressAsync();
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanContinueRebase)));
+        // WPF only reevaluates commands on user input, which precedes this refresh. The command manager
+        // is bound to the UI thread, while some callers continue on a background thread.
+        _ = Application.Current?.Dispatcher.BeginInvoke(CommandManager.InvalidateRequerySuggested);
     }
 
     private async Task PrepareAmendAsync()
@@ -734,6 +762,11 @@ public class GitStageViewModel
         if (location == StatusChangeLocation.Index)
         {
             _ = optionsBuilder.Cached();
+        }
+        else if (change.Type == GitStatusChangeType.Unmerged)
+        {
+            // git outputs a combined diff for conflicted files, which the diff parser cannot read
+            _ = optionsBuilder.Ours();
         }
         _ = optionsBuilder.ContextLines(ShowWholeFile ? 999999 : ContextLines);
 
@@ -1139,9 +1172,8 @@ public class GitStageViewModel
                 int index;
                 lock (workspaceFilesLock)
                 {
-                    index = FindSortedIndex(
-                        workspaceFiles,
-                        item => selectedChange.Path.CompareTo(item.Path)
+                    index = FindSortedIndex(workspaceFiles, item =>
+                        selectedChange.Path.CompareTo(item.Path)
                     );
                 }
                 if (
@@ -1260,6 +1292,32 @@ public class GitStageViewModel
         SelectedChange = null;
     }
 
+    private async Task RebaseContinueAsync()
+    {
+        try
+        {
+            GitRebaseResult result = await Repository.RebaseContinueAsync();
+            snack.Show(
+                result.State switch
+                {
+                    GitRebaseState.Completed => "Rebase completed",
+                    GitRebaseState.Conflicted =>
+                        "Rebase stopped on merge conflicts, resolve and stage them to continue",
+                    _ => $"Rebase stopped: {result.Output}",
+                }
+            );
+        }
+        catch (InvalidOperationException e)
+        {
+            snack.ShowError(e.Message, e, TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            SelectedChange = null;
+            await GetRepositoryStatusAsync();
+        }
+    }
+
     private void ParseStatus(GitStatusResult result)
     {
         foreach (GitStatusChange change in result.Changes)
@@ -1333,9 +1391,8 @@ public class GitStageViewModel
             }
             return;
         }
-        int index = FindSortedIndex(
-            workspaceFiles,
-            item => change.Path.ToString().CompareTo(item.Path.ToString())
+        int index = FindSortedIndex(workspaceFiles, item =>
+            change.Path.ToString().CompareTo(item.Path.ToString())
         );
         if (index >= workspaceFiles.Count)
         {
@@ -1374,9 +1431,8 @@ public class GitStageViewModel
             }
             return;
         }
-        int index = FindSortedIndex(
-            indexFiles,
-            item => change.Path.ToString().CompareTo(item.Path.ToString())
+        int index = FindSortedIndex(indexFiles, item =>
+            change.Path.ToString().CompareTo(item.Path.ToString())
         );
         if (index >= indexFiles.Count)
         {

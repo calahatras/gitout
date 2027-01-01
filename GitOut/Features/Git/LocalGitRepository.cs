@@ -332,11 +332,8 @@ public sealed class LocalGitRepository : IGitRepository
         }
     }
 
-    public Task<GitDiffResult> DiffAsync(
-        GitFileId source,
-        GitFileId target,
-        DiffOptions options
-    ) => DiffAsync(source, target, options, CancellationToken.None);
+    public Task<GitDiffResult> DiffAsync(GitFileId source, GitFileId target, DiffOptions options) =>
+        DiffAsync(source, target, options, CancellationToken.None);
 
     public async Task<GitDiffResult> DiffAsync(
         GitFileId source,
@@ -697,6 +694,66 @@ public sealed class LocalGitRepository : IGitRepository
         {
             throw new InvalidOperationException($"Cherry-pick quit failed: {args.Error}");
         }
+    }
+
+    public async Task<bool> IsRebaseInProgressAsync()
+    {
+        // ".git" is a file in linked worktrees and submodules, so let git resolve the paths
+        IGitProcess process = CreateProcess(
+            ProcessOptions
+                .Builder()
+                .AppendRange(
+                    "rev-parse",
+                    "--git-path",
+                    "rebase-merge",
+                    "--git-path",
+                    "rebase-apply"
+                )
+                .Build()
+        );
+        var paths = new List<string>();
+        await foreach (string line in process.ReadLinesAsync())
+        {
+            if (!string.IsNullOrWhiteSpace(line))
+            {
+                paths.Add(Path.Combine(WorkingDirectory.Directory, line.Trim()));
+            }
+        }
+
+        return paths switch
+        {
+            [string merge, ..] when Directory.Exists(merge) => true,
+            // "git am" uses the same folder, but marks it with an "applying" file
+            [_, string apply] => Directory.Exists(apply)
+                && !File.Exists(Path.Combine(apply, "applying")),
+            _ => false,
+        };
+    }
+
+    public async Task<GitRebaseResult> RebaseContinueAsync()
+    {
+        // Keep the original commit message, since an editor would block the hidden process
+        ProcessEventArgs args = await CreateProcess(
+                ProcessOptions.FromArguments("-c core.editor=true rebase --continue")
+            )
+            .ExecuteAsync();
+        if (args.ErrorLines.Any(line => line.StartsWith("fatal:", StringComparison.Ordinal)))
+        {
+            throw new InvalidOperationException($"Could not continue rebase: {args.Error}");
+        }
+
+        string output = string.IsNullOrWhiteSpace(args.Error) ? args.Output : args.Error;
+        if (!await IsRebaseInProgressAsync())
+        {
+            return new GitRebaseResult(GitRebaseState.Completed, output);
+        }
+        GitStatusResult status = await StatusAsync();
+        return new GitRebaseResult(
+            status.Changes.Any(change => change.Type == GitStatusChangeType.Unmerged)
+                ? GitRebaseState.Conflicted
+                : GitRebaseState.Stopped,
+            output
+        );
     }
 
     public Task RestoreWorkspaceAsync(GitStatusChange change) =>
