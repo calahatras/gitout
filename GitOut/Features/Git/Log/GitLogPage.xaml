@@ -340,6 +340,21 @@
       </Style.Triggers>
     </Style>
   </UserControl.Resources>
+  <UserControl.InputBindings>
+    <KeyBinding
+      Key="F5"
+      Command="{Binding RefreshStatusCommand}"
+      input:KeyboardShortcutsBehavior.Description="Refresh log tree"
+      input:KeyboardShortcutsBehavior.Category="Log"
+    />
+    <KeyBinding
+      Key="R"
+      Modifiers="Control"
+      Command="{Binding RefreshStatusCommand}"
+      input:KeyboardShortcutsBehavior.Description="Refresh log tree"
+      input:KeyboardShortcutsBehavior.Category="Log"
+    />
+  </UserControl.InputBindings>
   <Grid x:Name="Root">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
