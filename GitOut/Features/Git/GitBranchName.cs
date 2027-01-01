@@ -1,6 +1,6 @@
 using System;
 using System.Text.RegularExpressions;
-using GitOut.Features.IO;
+using GitOut.Features.Git.Worktree;
 
 namespace GitOut.Features.Git;
 
@@ -17,7 +17,7 @@ public class GitBranchName
         string type,
         string name,
         GitBranchName? upstream = null,
-        DirectoryPath? worktreePath = null
+        GitWorktreeLocation? worktree = null
     )
     {
         if (name.Length <= 1)
@@ -31,7 +31,7 @@ public class GitBranchName
         Type = type;
         Name = name;
         Upstream = upstream;
-        WorktreePath = worktreePath;
+        Worktree = worktree;
         IconResource = type switch
         {
             LocalBranchType => "SourceCommitLocal",
@@ -45,12 +45,12 @@ public class GitBranchName
     public GitBranchName? Upstream { get; }
 
     /// <summary>
-    /// Path of the worktree where this branch is currently checked out, or <c>null</c> if the
+    /// The worktree where this branch is currently checked out, or <c>null</c> if the
     /// branch is not checked out in any worktree.
     /// </summary>
-    public DirectoryPath? WorktreePath { get; }
+    public GitWorktreeLocation? Worktree { get; }
 
-    public bool HasWorktree => WorktreePath is not null;
+    public bool HasWorktree => Worktree is not null;
 
     public string IconResource { get; }
 
@@ -64,7 +64,7 @@ public class GitBranchName
     public static GitBranchName Create(
         string name,
         GitBranchName? upstream = null,
-        DirectoryPath? worktreePath = null
+        GitWorktreeLocation? worktree = null
     )
     {
         if (!name.StartsWith("refs"))
@@ -73,8 +73,8 @@ public class GitBranchName
         }
         string[] parts = name.Split('/', 3);
         return parts.Length > 2
-            ? new GitBranchName(parts[1], parts[2], upstream, worktreePath)
-            : new GitBranchName(parts[1], parts[1], upstream, worktreePath);
+            ? new GitBranchName(parts[1], parts[2], upstream, worktree)
+            : new GitBranchName(parts[1], parts[1], upstream, worktree);
     }
 
     public static GitBranchName CreateLocal(string name) => new(LocalBranchType, name);

@@ -189,11 +189,11 @@ public sealed class LocalGitRepository : IGitRepository
                     parts.Length >= 3 && parts[2].Length > 0
                         ? GitBranchName.Create(parts[2])
                         : null;
-                DirectoryPath? worktreePath =
+                GitWorktreeLocation? worktree =
                     parts.Length >= 4 && parts[3].Length > 0
-                        ? DirectoryPath.Create(parts[3])
+                        ? GitWorktreeLocation.Read(DirectoryPath.Create(parts[3]))
                         : null;
-                var branch = GitBranchName.Create(parts[1], upstream, worktreePath);
+                var branch = GitBranchName.Create(parts[1], upstream, worktree);
                 logitem.Branches.Add(branch);
             }
         }

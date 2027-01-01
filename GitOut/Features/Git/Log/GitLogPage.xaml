@@ -116,7 +116,7 @@
         <MenuItem.ItemContainerStyle>
           <Style TargetType="{x:Type MenuItem}">
             <Setter Property="Header" Value="{Binding Name}" />
-            <Setter Property="ToolTip" Value="{Binding WorktreePath}" />
+            <Setter Property="ToolTip" Value="{Binding Worktree.Path}" />
             <Setter Property="Icon" Value="{StaticResource IconCanvas}" />
             <Setter
               Property="Command"
@@ -134,7 +134,7 @@
         <MenuItem.ItemContainerStyle>
           <Style TargetType="{x:Type MenuItem}">
             <Setter Property="Header" Value="{Binding Name}" />
-            <Setter Property="ToolTip" Value="{Binding WorktreePath}" />
+            <Setter Property="ToolTip" Value="{Binding Worktree.Path}" />
             <Setter Property="Icon" Value="{StaticResource IconCanvas}" />
             <Setter Property="Command" Value="{Binding CopyWorktreePathCommand}" />
           </Style>

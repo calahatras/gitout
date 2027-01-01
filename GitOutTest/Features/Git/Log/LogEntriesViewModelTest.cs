@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using FakeItEasy;
 using GitOut.Features.Git.Files;
+using GitOut.Features.Git.Worktree;
 using GitOut.Features.IO;
 using GitOut.Features.Material.Snackbar;
 using NUnit.Framework;
@@ -70,12 +71,15 @@ public class LogEntriesViewModelTest
             .ParseSubject("feat(log): go to worktree")
             .Build();
         root.Branches.Add(
-            GitBranchName.Create("refs/heads/main", worktreePath: DirectoryPath.Create("C:/repo"))
+            GitBranchName.Create(
+                "refs/heads/main",
+                worktree: new GitWorktreeLocation(DirectoryPath.Create("C:/repo"), true)
+            )
         );
         root.Branches.Add(
             GitBranchName.Create(
                 "refs/heads/feature",
-                worktreePath: DirectoryPath.Create("C:/repo-feature")
+                worktree: new GitWorktreeLocation(DirectoryPath.Create("C:/repo-feature"), true)
             )
         );
         root.Branches.Add(GitBranchName.Create("refs/heads/no-worktree"));
@@ -107,7 +111,7 @@ public class LogEntriesViewModelTest
         var withWorktree = new BranchNameViewModel(
             GitBranchName.Create(
                 "refs/heads/feature",
-                worktreePath: DirectoryPath.Create("C:/repo-feature")
+                worktree: new GitWorktreeLocation(DirectoryPath.Create("C:/repo-feature"), true)
             ),
             A.Fake<IGitRepository>(),
             A.Fake<IGitRepositoryNotifier>(),
@@ -136,7 +140,10 @@ public class LogEntriesViewModelTest
             .ParseSubject("feat(log): go to worktree")
             .Build();
         root.Branches.Add(
-            GitBranchName.Create("refs/heads/main", worktreePath: DirectoryPath.Create("C:/repo"))
+            GitBranchName.Create(
+                "refs/heads/main",
+                worktree: new GitWorktreeLocation(DirectoryPath.Create("C:/repo"), true)
+            )
         );
 
         IGitRepository repository = A.Fake<IGitRepository>();

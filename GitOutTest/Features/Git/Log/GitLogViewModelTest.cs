@@ -225,7 +225,10 @@ public class GitLogViewModelTest
         IGitRepository worktreeRepository = A.Fake<IGitRepository>();
         _ = A.CallTo(() => repositoryFactory.Create(worktreePath)).Returns(worktreeRepository);
         var branch = new BranchNameViewModel(
-            GitBranchName.Create("refs/heads/feature", worktreePath: worktreePath),
+            GitBranchName.Create(
+                "refs/heads/feature",
+                worktree: new GitWorktreeLocation(worktreePath, true)
+            ),
             repository,
             A.Fake<IGitRepositoryNotifier>(),
             snackbarService
@@ -259,8 +262,47 @@ public class GitLogViewModelTest
         Assert.That(viewModel.NavigateToBranchWorktreeCommand.CanExecute(branch), Is.False);
         viewModel.NavigateToBranchWorktreeCommand.Execute(branch);
 
-        A.CallTo(() => navigationService.Navigate(A<string>._, A<object?>._))
-            .MustNotHaveHappened();
+        A.CallTo(() => navigationService.Navigate(A<string>._, A<object?>._)).MustNotHaveHappened();
+    }
+
+    [Test]
+    public void NavigateToBranchWorktreeCommandShouldNotExecuteWhenWorktreeFolderIsMissing()
+    {
+        GitLogViewModel viewModel = CreateViewModel();
+        var branch = new BranchNameViewModel(
+            GitBranchName.Create(
+                "refs/heads/feature",
+                worktree: new GitWorktreeLocation(DirectoryPath.Create("C:/repo-feature"), false)
+            ),
+            repository,
+            A.Fake<IGitRepositoryNotifier>(),
+            snackbarService
+        );
+
+        Assert.That(viewModel.NavigateToBranchWorktreeCommand.CanExecute(branch), Is.False);
+        Assert.That(branch.CopyWorktreePathCommand.CanExecute(null), Is.True);
+    }
+
+    [Test]
+    public void SwitchWorktreeCommandShouldShowErrorWhenWorktreeFolderIsMissing()
+    {
+        GitLogViewModel viewModel = CreateViewModel();
+        var error = new ArgumentException("The directory name does not exist.");
+        _ = A.CallTo(() => navigationService.Navigate(A<string>._, A<object?>._)).Throws(error);
+
+        viewModel.SwitchWorktreeCommand.Execute(
+            new GitWorktree(
+                DirectoryPath.Create("C:/repo-feature"),
+                GitCommitId.FromHash(new string('a', 40)),
+                GitBranchName.CreateLocal("feature")
+            )
+        );
+
+        _ = A.CallTo(() =>
+                snackbarService.ShowError("Could not switch to worktree", error, A<TimeSpan?>._)
+            )
+            .MustHaveHappenedOnceExactly();
+        A.CallTo(() => snackbarService.ShowSuccess(A<string>._)).MustNotHaveHappened();
     }
 
     private GitLogViewModel CreateViewModel() =>

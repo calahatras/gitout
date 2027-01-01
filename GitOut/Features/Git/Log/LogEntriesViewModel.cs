@@ -95,13 +95,13 @@ public class LogEntriesViewModel : INotifyPropertyChanged
         HasBranches = Branches.Count > 0;
 
         BranchesWithWorktree = Branches
-            .Where(branch => branch.WorktreePath is not null)
+            .Where(branch => branch.Worktree is not null)
             .ToList()
             .AsReadOnly();
         HasBranchesWithWorktree = BranchesWithWorktree.Count > 0;
 
         WorktreeBranches = BranchesWithWorktree
-            .Where(branch => !branch.WorktreePath!.IsSameDirectory(repository.WorkingDirectory))
+            .Where(branch => !branch.Worktree!.Path.IsSameDirectory(repository.WorkingDirectory))
             .ToList()
             .AsReadOnly();
         HasWorktreeBranches = WorktreeBranches.Count > 0;

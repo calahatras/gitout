@@ -143,13 +143,15 @@ public class GitLogViewModel
         Repository = options.Repository;
         monitor = new GitRepositoryMonitor();
         monitor.LogChanged += OnLogChanged;
-        title.Title = $"{Repository.Name} (Log)";
 
         repositoryWatcher = watchProvider.PrepareWatchRepositoryChanges(
             Repository,
             RepositoryWatcherOptions.Workspace
         );
         repositoryWatcher.Events += OnFileSystemChanges;
+
+        // Set after creating the watcher, which throws when the folder is missing
+        title.Title = $"{Repository.Name} (Log)";
 
         BindingOperations.EnableCollectionSynchronization(activeStashes, activeStashesLock);
         ActiveStashes = CollectionViewSource.GetDefaultView(activeStashes);
@@ -1178,20 +1180,21 @@ public class GitLogViewModel
             );
             snack.ShowSuccess($"Switched to worktree {branchName}");
         }
-        catch (InvalidOperationException e)
+        catch (Exception e) when (e is InvalidOperationException or ArgumentException)
         {
+            // ArgumentException is thrown when the worktree folder has been deleted
             snack.ShowError("Could not switch to worktree", e, TimeSpan.FromSeconds(10));
         }
     }
 
     private static bool CanNavigateToBranchWorktree(BranchNameViewModel branch) =>
-        branch.WorktreePath is not null;
+        branch.Worktree is { Exists: true };
 
     private void NavigateToBranchWorktree(BranchNameViewModel branch)
     {
-        if (branch.WorktreePath is DirectoryPath path)
+        if (branch.Worktree is GitWorktreeLocation worktree)
         {
-            NavigateToWorktree(path, branch.Name);
+            NavigateToWorktree(worktree.Path, branch.Name);
         }
     }
 
