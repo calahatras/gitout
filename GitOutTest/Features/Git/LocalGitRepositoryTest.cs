@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Text;
 using System.Threading.Tasks;
 using FakeItEasy;
 using GitOut.Features.Diagnostics;
@@ -264,4 +266,68 @@ public class LocalGitRepositoryTest
 
         Assert.That(capturedProcessOptions.Values[0].Arguments, Is.EqualTo("cherry-pick --quit"));
     }
+
+    [Test]
+    public async Task RenameBranchAsyncShouldCreateCorrectCommand()
+    {
+        var path = DirectoryPath.Create("c:\\path\\to\\repo");
+        IProcessFactory<IGitProcess> processFactory = A.Fake<IProcessFactory<IGitProcess>>();
+        IGitProcess process = A.Fake<IGitProcess>();
+        _ = A.CallTo(() => process.ExecuteAsync(default))
+            .Returns(CreateProcessEventArgs(path, []));
+        Captured<ProcessOptions> capturedProcessOptions = A.Captured<ProcessOptions>();
+        _ = A.CallTo(() => processFactory.Create(path, capturedProcessOptions._)).Returns(process);
+        var actor = LocalGitRepository.InitializeFromPath(path, processFactory);
+
+        await actor.RenameBranchAsync(
+            GitBranchName.CreateLocal("feature/old"),
+            GitBranchName.CreateLocal("feature/new")
+        );
+
+        Assert.That(
+            capturedProcessOptions.Values[0].Arguments,
+            Is.EqualTo("branch --move feature/old feature/new")
+        );
+        _ = A.CallTo(() => processFactory.Create(path, capturedProcessOptions._))
+            .MustHaveHappenedOnceExactly();
+    }
+
+    [Test]
+    public void RenameBranchAsyncShouldThrowWhenGitReportsError()
+    {
+        var path = DirectoryPath.Create("c:\\path\\to\\repo");
+        IProcessFactory<IGitProcess> processFactory = A.Fake<IProcessFactory<IGitProcess>>();
+        IGitProcess process = A.Fake<IGitProcess>();
+        _ = A.CallTo(() => process.ExecuteAsync(default))
+            .Returns(
+                CreateProcessEventArgs(path, ["fatal: a branch named 'main' already exists"])
+            );
+        _ = A.CallTo(() => processFactory.Create(path, A<ProcessOptions>._)).Returns(process);
+        var actor = LocalGitRepository.InitializeFromPath(path, processFactory);
+
+        InvalidOperationException? exception = Assert.ThrowsAsync<InvalidOperationException>(
+            () =>
+                actor.RenameBranchAsync(
+                    GitBranchName.CreateLocal("feature"),
+                    GitBranchName.CreateLocal("main")
+                )
+        );
+
+        Assert.That(exception!.Message, Does.Contain("a branch named 'main' already exists"));
+    }
+
+    private static ProcessEventArgs CreateProcessEventArgs(
+        DirectoryPath path,
+        IReadOnlyCollection<string> error
+    ) =>
+        new(
+            "git",
+            path,
+            ProcessOptions.Builder().Build(),
+            DateTimeOffset.Now,
+            TimeSpan.Zero,
+            new StringBuilder(),
+            [],
+            error
+        );
 }

@@ -489,6 +489,22 @@ public sealed class LocalGitRepository : IGitRepository
         }
     }
 
+    public async Task RenameBranchAsync(GitBranchName name, GitBranchName newName)
+    {
+        ProcessOptions arguments = ProcessOptions
+            .Builder()
+            .Append("branch")
+            .Append("--move")
+            .Append(name.Name)
+            .Append(newName.Name)
+            .Build();
+        ProcessEventArgs args = await CreateProcess(arguments).ExecuteAsync();
+        if (args.ErrorLines.Count > 0)
+        {
+            throw new InvalidOperationException($"Could not rename branch: {args.Error}");
+        }
+    }
+
     public async Task<GitDeleteResult> DeleteBranchAsync(
         GitBranchName name,
         GitDeleteBranchOptions? options = default

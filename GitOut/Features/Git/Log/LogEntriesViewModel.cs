@@ -22,6 +22,7 @@ public class LogEntriesViewModel : INotifyPropertyChanged
     private readonly IGitRepository repository;
     private readonly IGitRepositoryNotifier notifier;
     private readonly ISnackbarService snack;
+    private readonly ICommand renameBranchCommand;
 
     private readonly CollectionViewSource currentSource;
 
@@ -38,6 +39,7 @@ public class LogEntriesViewModel : INotifyPropertyChanged
         IGitRepository repository,
         IGitRepositoryNotifier notifier,
         ISnackbarService snack,
+        ICommand renameBranchCommand,
         DiffOptions? options = null
     )
     {
@@ -45,6 +47,7 @@ public class LogEntriesViewModel : INotifyPropertyChanged
         this.repository = repository;
         this.notifier = notifier;
         this.snack = snack;
+        this.renameBranchCommand = renameBranchCommand;
         this.options = options;
         AllFiles = new SortedLazyAsyncCollection<IGitFileEntryViewModel, RelativeDirectoryPath>(
             _ => ListAllFilesAsync(),
@@ -89,7 +92,13 @@ public class LogEntriesViewModel : INotifyPropertyChanged
         rootView = currentSource.View;
 
         Branches = root
-            .Branches.Select(branch => new BranchNameViewModel(branch, repository, notifier, snack))
+            .Branches.Select(branch => new BranchNameViewModel(
+                branch,
+                repository,
+                notifier,
+                snack,
+                renameBranchCommand
+            ))
             .ToList()
             .AsReadOnly();
         HasBranches = Branches.Count > 0;
@@ -103,9 +112,11 @@ public class LogEntriesViewModel : INotifyPropertyChanged
         IGitRepository repository,
         IGitRepositoryNotifier notifier,
         ISnackbarService snack,
+        ICommand renameBranchCommand,
         DiffOptions? options = null
     )
-        : this(root, repository, notifier, snack, options) => this.diff = diff;
+        : this(root, repository, notifier, snack, renameBranchCommand, options) =>
+        this.diff = diff;
 
     public GitHistoryEvent Root { get; }
 
@@ -181,6 +192,7 @@ public class LogEntriesViewModel : INotifyPropertyChanged
         IGitRepository repository,
         IGitRepositoryNotifier notifier,
         ISnackbarService snack,
+        ICommand renameBranchCommand,
         LogRevisionViewMode mode,
         DiffOptions? options = null,
         IGitFileEntryViewModel? previousSelection = null
@@ -195,7 +207,14 @@ public class LogEntriesViewModel : INotifyPropertyChanged
         if (entries.Count == 1)
         {
             // single item, show file content and diff against parent
-            context = new LogEntriesViewModel(entries[0], repository, notifier, snack, options);
+            context = new LogEntriesViewModel(
+                entries[0],
+                repository,
+                notifier,
+                snack,
+                renameBranchCommand,
+                options
+            );
         }
         else //if (entries.Count == 2)
         {
@@ -205,6 +224,7 @@ public class LogEntriesViewModel : INotifyPropertyChanged
                 repository,
                 notifier,
                 snack,
+                renameBranchCommand,
                 options
             );
         }
@@ -216,7 +236,15 @@ public class LogEntriesViewModel : INotifyPropertyChanged
     public LogEntriesViewModel SwapEntries() =>
         diff is null
             ? throw new InvalidOperationException("Cannot swap entries when diff is not set")
-            : new LogEntriesViewModel(diff, Root, repository, notifier, snack, options)
+            : new LogEntriesViewModel(
+                diff,
+                Root,
+                repository,
+                notifier,
+                snack,
+                renameBranchCommand,
+                options
+            )
             {
                 selectedItem = selectedItem,
                 ViewMode = ViewMode,
