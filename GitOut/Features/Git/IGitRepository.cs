@@ -79,6 +79,8 @@ public interface IGitRepository
     Task CherryPickSkipAsync();
     Task CherryPickAbortAsync();
     Task CherryPickQuitAsync();
+    Task<bool> IsRebaseInProgressAsync();
+    Task<GitRebaseResult> RebaseContinueAsync();
     Task RestoreWorkspaceAsync(GitStatusChange change);
 
     IAsyncEnumerable<GitWorktree> WorktreeListAsync();
