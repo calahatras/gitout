@@ -38,6 +38,8 @@ public class LogEntriesViewModelTest
         ];
 
         IGitRepository repository = A.Fake<IGitRepository>();
+        _ = A.CallTo(() => repository.WorkingDirectory)
+            .Returns(DirectoryPath.Create(@"C:\repository"));
         IGitRepositoryNotifier notifier = A.Fake<IGitRepositoryNotifier>();
         Captured<DiffOptions> capturedDiffOptions = A.Captured<DiffOptions>();
         _ = A.CallTo(() => repository.ListTreeAsync(root.Id, capturedDiffOptions._))

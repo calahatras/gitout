@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace GitOut.Features.Git.Files;
@@ -9,9 +10,10 @@ public interface IGitDirectoryEntryViewModel
     bool IsExpanded { get; set; }
 
     static int CompareItems(IGitFileEntryViewModel a, IGitFileEntryViewModel b) =>
-        a is IGitDirectoryEntryViewModel && b is IGitDirectoryEntryViewModel
-            ? string.Compare(a.FileName.ToString(), b.FileName.ToString(), true)
-        : a is IGitDirectoryEntryViewModel ? -1
-        : b is IGitDirectoryEntryViewModel ? 1
-        : string.Compare(a.FileName.ToString(), b.FileName.ToString(), true);
+        (a, b) switch
+        {
+            (IGitDirectoryEntryViewModel, not IGitDirectoryEntryViewModel) => -1,
+            (not IGitDirectoryEntryViewModel, IGitDirectoryEntryViewModel) => 1,
+            _ => string.Compare(a.FullPath, b.FullPath, StringComparison.CurrentCultureIgnoreCase),
+        };
 }
