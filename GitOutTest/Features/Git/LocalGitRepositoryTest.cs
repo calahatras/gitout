@@ -1,4 +1,7 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using FakeItEasy;
 using GitOut.Features.Diagnostics;
@@ -263,5 +266,62 @@ public class LocalGitRepositoryTest
         await actor.CherryPickQuitAsync();
 
         Assert.That(capturedProcessOptions.Values[0].Arguments, Is.EqualTo("cherry-pick --quit"));
+    }
+
+    [Test]
+    public async Task LogAsyncShouldReadWorktreeOfBranches()
+    {
+        var path = DirectoryPath.Create("c:\\path\\to\\repo");
+        string existing = Path.GetTempPath();
+        string missing = Path.Combine(existing, $"gitout-missing-{Guid.NewGuid():N}");
+        string hash = new('a', 40);
+
+        IProcessFactory<IGitProcess> processFactory = A.Fake<IProcessFactory<IGitProcess>>();
+        _ = A.CallTo(() => processFactory.Create(path, A<ProcessOptions>._))
+            .ReturnsLazily(() => CreateProcess());
+        _ = A.CallTo(() =>
+                processFactory.Create(
+                    path,
+                    A<ProcessOptions>.That.Matches(o => o.Arguments.Contains("--date-order"))
+                )
+            )
+            .Returns(CreateProcess(hash, "1613333029", "user", "user@example.com", "subject"));
+        _ = A.CallTo(() =>
+                processFactory.Create(
+                    path,
+                    A<ProcessOptions>.That.Matches(o => o.Arguments.Contains("for-each-ref"))
+                )
+            )
+            .Returns(
+                CreateProcess(
+                    $"{hash}|refs/heads/existing||{existing}",
+                    $"{hash}|refs/heads/missing||{missing}",
+                    $"{hash}|refs/heads/none||"
+                )
+            );
+
+        IEnumerable<GitHistoryEvent> history = await LocalGitRepository
+            .InitializeFromPath(path, processFactory)
+            .LogAsync(new LogOptions());
+
+        IList<GitBranchName> branches = history.Single().Branches;
+        Assert.That(
+            branches.Select(b => (b.Name, b.Worktree?.Path.Directory, b.Worktree?.Exists)),
+            Is.EqualTo(
+                new (string, string?, bool?)[]
+                {
+                    ("existing", existing, true),
+                    ("missing", missing, false),
+                    ("none", null, null),
+                }
+            )
+        );
+
+        static IGitProcess CreateProcess(params string[] lines)
+        {
+            IGitProcess process = A.Fake<IGitProcess>();
+            _ = A.CallTo(() => process.ReadLinesAsync(default)).Returns(lines.ToAsyncEnumerable());
+            return process;
+        }
     }
 }
